@@ -593,7 +593,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         self.safe_report({"INFO"}, f"Imported {ctx.num_loaded} objects from 3MF files")
         self._report_size(context, ctx)
         if linked:
-            self._show_linked_notice(context, linked, shared)
+            self._report_linked(linked, shared)
 
         # Show paint popup if needed.
         self._show_paint_popup(ctx)
@@ -879,23 +879,12 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
     # ----- Unit scale -------------------------------------------------------
 
-    def _show_linked_notice(self, context: bpy.types.Context, linked: int, shared: int) -> None:
-        """Say that copies now share meshes, in a popup that's hard to miss, and in the status bar."""
+    def _report_linked(self, linked: int, shared: int) -> None:
+        """Report how many copies of identical parts now share a mesh."""
         # Each shared mesh is used by its first object and by the copies linked to it.
         objects = linked + shared
         meshes = "1 mesh" if shared == 1 else f"{shared} meshes"
-        summary = f"{objects} copies of identical parts now share {meshes} (Link Identical Meshes)"
-        self.safe_report({"INFO"}, summary)
-        if bpy.app.background or context.window_manager is None:
-            return
-
-        def draw(menu, _context):
-            col = menu.layout.column()
-            col.label(text=f"{objects} copies of identical parts now share {meshes}, each copy in place.")
-            col.label(text="Editing one copy's mesh changes them all. Object > Relations > Make Single User undoes it.")
-            col.label(text="Turn this off with Link Identical Meshes in the import options or preferences.")
-
-        context.window_manager.popup_menu(draw, title="Linked identical meshes", icon="LINKED")
+        self.safe_report({"INFO"}, f"Linked {objects} copies of identical parts to {meshes}")
 
     def _report_size(self, context: bpy.types.Context, ctx: ImportContext) -> None:
         """Warn when what was imported is too small or too large to be a printable part."""
