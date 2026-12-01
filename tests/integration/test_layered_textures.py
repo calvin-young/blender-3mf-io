@@ -399,6 +399,7 @@ class TestLayeredTexturesPreference(Blender3mfTestCase):
         # for ExportHelper.invoke, which opens it.
         dialog = mock.MagicMock(spec=Export3MF)
         dialog.properties = dialog.report = mock.MagicMock()
+        dialog.filepath = "part.3mf"
         dialog.properties.is_property_set.return_value = False  # nothing passed in by a caller
         with mock.patch.object(ExportHelper, "invoke", return_value={"RUNNING_MODAL"}):
             self.assertEqual(Export3MF.invoke(dialog, bpy.context, None), {"RUNNING_MODAL"})
