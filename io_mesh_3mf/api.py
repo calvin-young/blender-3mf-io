@@ -964,10 +964,11 @@ def export_3mf(
         *object_settings* is provided, the Orca exporter is used
         automatically even in ``AUTO`` mode.
     :param use_components: Use component instances for linked duplicates.
-    :param layered_textures: ``"FLATTEN"`` (default) bakes materials that blend
-        texture layers into one texture per part, since many programs show only
-        one layer of a ``<multiproperties>`` group; the scene keeps its layers.
-        ``"KEEP"`` writes the layers as ``<multiproperties>``.
+    :param layered_textures: ``"FLATTEN"`` (default), for other programs: bakes
+        materials that blend texture layers into one texture per part, since many
+        programs show only one layer of a ``<multiproperties>`` group; the scene
+        keeps its layers.  ``"KEEP"`` writes the layers as ``<multiproperties>``,
+        to edit them in Blender again or for programs that read them.
     :param flatten_hierarchy: When *True*, child meshes parented to an Empty
         are written directly as top-level build items with their combined
         world transform instead of wrapped in a component container.  Some

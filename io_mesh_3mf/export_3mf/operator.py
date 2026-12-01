@@ -235,6 +235,7 @@ class EXPORT_OT_threemf_preset(AddPresetBase, bpy.types.Operator):
         "op.compression_level",
         "op.use_orca_format",
         "op.use_components",
+        "op.layered_textures",
         "op.mmu_slicer_format",
         "op.slicer_profile",
         "op.subdivision_depth",
@@ -407,13 +408,15 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
 
     layered_textures: bpy.props.EnumProperty(
         name="Layered Textures",
-        description="What to write for materials that blend texture layers (labels, decals)",
+        description="Materials that blend texture layers (labels, decals): Flatten them for "
+        "other programs, or keep the layers to edit them in Blender again",
         items=[
             ("FLATTEN", "Flatten",
-             "Bake the layers into one texture per part, which every program shows. "
-             "The scene keeps its layers"),
+             "For other programs: bake the layers into one texture per part, which every program "
+             "shows. The scene keeps its layers"),
             ("KEEP", "Keep Layers",
-             "Write the layers as they are (multiproperties). Some programs show only one layer"),
+             "To edit the layers in Blender again, or for programs that read them (Magics): "
+             "write them as multiproperties"),
         ],
         default="FLATTEN",
     )
@@ -523,6 +526,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             self.subdivision_depth = prefs.preferences.default_subdivision_depth
             self.thumbnail_mode = prefs.preferences.default_thumbnail_mode
             self.thumbnail_resolution = prefs.preferences.default_thumbnail_resolution
+            self.layered_textures = prefs.preferences.default_layered_textures
         self.report({"INFO"}, "Exporting, please wait...")
         return super().invoke(context, event)
 

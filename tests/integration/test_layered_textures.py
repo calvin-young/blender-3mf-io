@@ -369,3 +369,50 @@ class TestFlattenOnExport(LayeredTexturesTestCase):
                 root = ET.fromstring(archive.read("3D/3dmodel.model"))
             self.assertEqual(len(self.resources(root, "multiproperties")), groups)
         self.assertEqual(self.scene_state(), before)
+
+
+class TestLayeredTexturesPreference(Blender3mfTestCase):
+    """The export dialog starts from the Layered Textures default in the add-on preferences."""
+
+    def setUp(self):
+        super().setUp()
+        import io_mesh_3mf
+
+        package = io_mesh_3mf.__package__ or "io_mesh_3mf"
+        addons = bpy.context.preferences.addons
+        entry = addons.get(package)
+        if entry is None:  # registered by the test runner, not enabled: add the preferences entry
+            entry = addons.new()
+            entry.module = package
+            self.addCleanup(addons.remove, entry)
+        self.prefs = entry.preferences
+        self.addCleanup(setattr, self.prefs, "default_layered_textures", self.prefs.default_layered_textures)
+
+    def open_dialog(self):
+        """Run the operator's invoke() as opening the export dialog does; return the operator."""
+        from unittest import mock
+
+        from bpy_extras.io_utils import ExportHelper
+        from io_mesh_3mf.export_3mf.operator import Export3MF
+
+        # Headless Blender has no window for the file browser, so stand in for the operator and
+        # for ExportHelper.invoke, which opens it.
+        dialog = mock.MagicMock(spec=Export3MF)
+        dialog.properties = dialog.report = mock.MagicMock()
+        dialog.properties.is_property_set.return_value = False  # nothing passed in by a caller
+        with mock.patch.object(ExportHelper, "invoke", return_value={"RUNNING_MODAL"}):
+            self.assertEqual(Export3MF.invoke(dialog, bpy.context, None), {"RUNNING_MODAL"})
+        return dialog
+
+    def test_default_is_flatten(self):
+        self.assertEqual(self.prefs.default_layered_textures, "FLATTEN")
+
+    def test_dialog_starts_from_preference(self):
+        for value in ("KEEP", "FLATTEN"):
+            self.prefs.default_layered_textures = value
+            self.assertEqual(self.open_dialog().layered_textures, value)
+
+    def test_presets_store_it(self):
+        from io_mesh_3mf.export_3mf.operator import EXPORT_OT_threemf_preset
+
+        self.assertIn("op.layered_textures", EXPORT_OT_threemf_preset.preset_values)

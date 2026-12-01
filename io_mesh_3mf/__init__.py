@@ -169,6 +169,21 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         max=1e6,
     )
 
+    default_layered_textures: bpy.props.EnumProperty(
+        name="Layered Textures",
+        description="Default for materials that blend texture layers (labels, decals): Flatten them "
+        "for other programs, or keep the layers to edit them in Blender again",
+        items=[
+            ("FLATTEN", "Flatten",
+             "For other programs: bake the layers into one texture per part, which every program "
+             "shows. The scene keeps its layers"),
+            ("KEEP", "Keep Layers",
+             "To edit the layers in Blender again, or for programs that read them (Magics): "
+             "write them as multiproperties"),
+        ],
+        default="FLATTEN",
+    )
+
     # Import behavior settings
     default_import_materials: bpy.props.EnumProperty(
         name="Material Import Mode",
@@ -399,6 +414,8 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         col.prop(self, "default_multi_material_export", text="")
         if self.default_multi_material_export in ("PAINT", "AUTO"):
             col.prop(self, "default_subdivision_depth")
+        if self.default_multi_material_export != "PAINT":
+            col.prop(self, "default_layered_textures")
         col.separator()
         col.prop(self, "default_export_hidden", icon="HIDE_OFF")
         col.prop(self, "default_apply_modifiers", icon="MODIFIER")
