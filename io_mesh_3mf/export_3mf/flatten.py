@@ -464,7 +464,7 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
         tris = np.flatnonzero(tri_mat == mi)
         if not len(tris):
             continue
-        textured = [l for l in stack if l["kind"] == "IMAGE"]
+        textured = [layer for layer in stack if layer["kind"] == "IMAGE"]
         if not textured:
             rgb = _evaluate(stack, {}, images, 1)[0]
             key = tuple(np.round(_linear_to_srgb(rgb) * 255).astype(int))
@@ -531,7 +531,7 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
         filled = np.zeros((ih, iw), dtype=bool)
         if len(ts):
             corner = loops[ts]  # (m, 3)
-            needed = {l["uv"] for l in isl["stack"] if l["kind"] == "IMAGE"}
+            needed = {layer["uv"] for layer in isl["stack"] if layer["kind"] == "IMAGE"}
             at = {k: np.einsum("mk,mkj->mj", bary, uvs(k)[corner]) for k in needed}
             tile[ys, xs] = _evaluate(isl["stack"], at, images, len(ts))
             filled[ys, xs] = True
@@ -545,8 +545,8 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
             new_uv[loops] = centre
 
     old = [m for m in mats if m is not None]
-    layer_uvs = {l["uv"] for st in stacks for l in st[1:] if l["kind"] == "IMAGE"}
-    base_uvs = {l["uv"] for st in stacks for l in st[:1] if l["kind"] == "IMAGE"}
+    layer_uvs = {x["uv"] for st in stacks for x in st[1:] if x["kind"] == "IMAGE"}
+    base_uvs = {x["uv"] for st in stacks for x in st[:1] if x["kind"] == "IMAGE"}
     drop = set()
     if remove_layer_uvs:
         users = _uv_maps_read_elsewhere(me, old)
