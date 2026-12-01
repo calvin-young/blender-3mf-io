@@ -87,10 +87,13 @@ class LayeredTexturesTestCase(Blender3mfTestCase):
         self.assertEqual(bpy.ops.import_mesh.threemf(filepath=str(path)), {"FINISHED"})
         return [o for o in bpy.data.objects if o.type == "MESH"][0]
 
-    def export_model(self):
+    def export_model(self, layered_textures="KEEP"):
         bpy.ops.object.select_all(action="SELECT")
         self.assertEqual(
-            bpy.ops.export_mesh.threemf(filepath=str(self.temp_file), thumbnail_mode="NONE"), {"FINISHED"}
+            bpy.ops.export_mesh.threemf(
+                filepath=str(self.temp_file), thumbnail_mode="NONE", layered_textures=layered_textures
+            ),
+            {"FINISHED"},
         )
         with zipfile.ZipFile(self.temp_file) as archive:
             return ET.fromstring(archive.read("3D/3dmodel.model")), archive.namelist()
@@ -297,3 +300,72 @@ class TestTextureRelationships(LayeredTexturesTestCase):
         for texture in self.resources(root, "texture2d"):
             self.assertIn(f'Target="{texture.get("path")}"', rels)
             self.assertIn(texture.get("path").lstrip("/"), names)
+
+
+class TestFlattenOnExport(LayeredTexturesTestCase):
+    """Layered Textures: Flatten writes one plain texture per part and leaves the scene alone."""
+
+    def setUp(self):
+        super().setUp()
+        mesh = MESH.format(pid_a=3, pid_b=5, b1=0, b2=1, b3=2)
+        self.obj = self.import_file(self.write_3mf(TEXTURE_RESOURCES, mesh, TEXTURES))
+
+    def scene_state(self):
+        mesh = self.obj.data
+        return (
+            mesh.name,
+            [s.material.name for s in self.obj.material_slots if s.material],
+            [layer.name for layer in mesh.uv_layers],
+            sorted(m.name for m in bpy.data.meshes),
+            sorted(m.name for m in bpy.data.materials),
+            sorted(i.name for i in bpy.data.images),
+        )
+
+    def test_default_flattens(self):
+        before = self.scene_state()
+        root, names = self.export_model(layered_textures="FLATTEN")
+        self.assertEqual(self.resources(root, "multiproperties"), [])
+        # Every triangle uses one texture group, whose texture is the flattened one.
+        triangles = root.findall(f".//{{{NS_CORE}}}triangle")
+        objects = root.findall(f".//{{{NS_CORE}}}object")
+        used = {t.get("pid") or o.get("pid") for o in objects for t in o.iter(f"{{{NS_CORE}}}triangle")}
+        self.assertEqual(len(triangles), 2)
+        self.assertEqual(len(used), 1)
+        groups = {g.get("id"): g for g in self.resources(root, "texture2dgroup")}
+        textures = {t.get("id"): t for t in self.resources(root, "texture2d")}
+        path = textures[groups[used.pop()].get("texid")].get("path")
+        self.assertIn("flattened", path)
+        self.assertIn(path.lstrip("/"), names)
+        self.assertEqual(self.scene_state(), before)
+        self.assertEqual(len(self.layered_materials(self.obj)), 1)
+
+    def test_flattened_texture_shows_both_layers(self):
+        self.export_model(layered_textures="FLATTEN")
+        for obj in list(bpy.data.objects):
+            bpy.data.objects.remove(obj)
+        obj = self.import_file(self.temp_file)
+        self.assertEqual(self.layered_materials(obj), [])
+        images = {n.image for s in obj.material_slots if s.material
+                  for n in s.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+        self.assertEqual(len(images), 1)
+        image = images.pop()
+        pixels = list(image.pixels)
+        colors = {tuple(round(c, 1) for c in pixels[i:i + 3]) for i in range(0, len(pixels), 4)}
+        red = tuple(round(c / 255, 1) for c in (200, 30, 30))
+        self.assertIn(red, colors)  # the base texture
+        self.assertIn((0.0, 0.0, 0.0), colors)  # the black half of the label over it
+
+    def test_keep_writes_layers(self):
+        root, _ = self.export_model(layered_textures="KEEP")
+        self.assertEqual(len(self.resources(root, "multiproperties")), 1)
+
+    def test_api_option(self):
+        from io_mesh_3mf import api
+        before = self.scene_state()
+        for option, groups in (("FLATTEN", 0), ("KEEP", 1)):
+            api.export_3mf(str(self.temp_file), objects=[self.obj], use_orca_format="STANDARD",
+                           thumbnail_mode="NONE", layered_textures=option)
+            with zipfile.ZipFile(self.temp_file) as archive:
+                root = ET.fromstring(archive.read("3D/3dmodel.model"))
+            self.assertEqual(len(self.resources(root, "multiproperties")), groups)
+        self.assertEqual(self.scene_state(), before)

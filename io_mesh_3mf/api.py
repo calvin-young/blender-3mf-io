@@ -922,6 +922,7 @@ def export_3mf(
     compression_level: int = 3,
     use_orca_format: str = "AUTO",
     use_components: bool = True,
+    layered_textures: str = "FLATTEN",
     flatten_hierarchy: bool = False,
     mmu_slicer_format: str = "ORCA",
     subdivision_depth: int = 7,
@@ -963,6 +964,10 @@ def export_3mf(
         *object_settings* is provided, the Orca exporter is used
         automatically even in ``AUTO`` mode.
     :param use_components: Use component instances for linked duplicates.
+    :param layered_textures: ``"FLATTEN"`` (default) bakes materials that blend
+        texture layers into one texture per part, since many programs show only
+        one layer of a ``<multiproperties>`` group; the scene keeps its layers.
+        ``"KEEP"`` writes the layers as ``<multiproperties>``.
     :param flatten_hierarchy: When *True*, child meshes parented to an Empty
         are written directly as top-level build items with their combined
         world transform instead of wrapped in a component container.  Some
@@ -1025,6 +1030,7 @@ def export_3mf(
     from .export_3mf.components import collect_mesh_objects
     from .export_3mf.context import ExportContext, ExportOptions
     from .export_3mf.geometry import check_non_manifold_geometry
+    from .export_3mf.layer_flattening import flattened_layers
     from .export_3mf.orca import OrcaExporter
     from .export_3mf.prusa import PrusaExporter
     from .export_3mf.standard import StandardExporter
@@ -1083,6 +1089,7 @@ def export_3mf(
         compression_level=compression_level,
         use_orca_format=use_orca_format,
         use_components=use_components,
+        layered_textures=layered_textures,
         flatten_hierarchy=flatten_hierarchy,
         mmu_slicer_format=mmu_slicer_format,
         subdivision_depth=subdivision_depth,
@@ -1244,7 +1251,8 @@ def export_3mf(
                     else:
                         exporter = StandardExporter(ctx)
 
-            status_set = exporter.execute(context, archive, blender_objects, scale)
+            with flattened_layers(mesh_objects, layered_textures == "FLATTEN", ctx.safe_report):
+                status_set = exporter.execute(context, archive, blender_objects, scale)
             result.status = next(iter(status_set)) if status_set else "FINISHED"
         except Exception as e:  # noqa: BLE001
             error(f"Export failed: {e}")
