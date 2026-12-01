@@ -157,6 +157,8 @@ Other programs don't all treat components alike, so One Part may still appear as
 
 On import, **Object Names** chooses between the part name in the file and the file name, and **Join Components** brings a part made of several components in as one object.
 
+**Layered Textures** decides what happens to materials that blend texture layers, such as a label over a part's color: **Flatten** (default) bakes each part's layers into one texture, one UV map and one material in the file, so every program shows them; **Keep Layers** writes them as layers (`multiproperties`), which only some programs blend (see [how readers show color](docs/TESTING_AND_BENCHMARKS.md#how-readers-show-color)). Flattening works on a copy: the scene keeps its editable layers. Use Keep Layers for files whose label layers are replaced later, such as placeholder textures swapped in at the printer.
+
 Textured and layered materials keep their Blender names through a round trip: the exporter writes each name as an optional attribute that other programs ignore. Files from elsewhere name the material after its texture image. **Reuse Existing Materials** and **Reuse Existing Images** make repeated imports share one material and one packed image when the name and the image contents match.
 
 The external guide pages walk through both workflows in detail:
