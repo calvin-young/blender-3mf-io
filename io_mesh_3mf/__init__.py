@@ -235,13 +235,15 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
 
     default_layered_textures: bpy.props.EnumProperty(
         name="Layered Textures",
-        description="What to write for materials that blend texture layers (labels, decals)",
+        description="Default for materials that blend texture layers (labels, decals): Flatten them "
+        "for other programs, or keep the layers to edit them in Blender again",
         items=[
             ("FLATTEN", "Flatten",
-             "Bake the layers into one texture per part, which every program shows. "
-             "The scene keeps its layers"),
+             "For other programs: bake the layers into one texture per part, which every program "
+             "shows. The scene keeps its layers"),
             ("KEEP", "Keep Layers",
-             "Write the layers as they are (multiproperties). Some programs show only one layer"),
+             "To edit the layers in Blender again, or for programs that read them (Magics): "
+             "write them as multiproperties"),
         ],
         default="FLATTEN",
     )
