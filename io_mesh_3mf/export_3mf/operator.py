@@ -38,6 +38,7 @@ from .archive import create_archive
 from .components import collect_mesh_objects, is_export_root
 from .context import ExportContext, ExportOptions
 from .geometry import check_non_manifold_geometry, clear_all_raw_geometry
+from .layer_flattening import flattened_layers
 from .orca import OrcaExporter
 from .prusa import PrusaExporter
 from .standard import StandardExporter
@@ -559,6 +560,19 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
         default=True,
     )
 
+    layered_textures: bpy.props.EnumProperty(
+        name="Layered Textures",
+        description="What to write for materials that blend texture layers (labels, decals)",
+        items=[
+            ("FLATTEN", "Flatten",
+             "Bake the layers into one texture per part, which every program shows. "
+             "The scene keeps its layers"),
+            ("KEEP", "Keep Layers",
+             "Write the layers as they are (multiproperties). Some programs show only one layer"),
+        ],
+        default="FLATTEN",
+    )
+
     flatten_hierarchy: bpy.props.BoolProperty(
         name="Flatten Hierarchy",
         description="Write child meshes directly as top-level build items instead of "
@@ -686,6 +700,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
                 ("include_disabled", "default_include_disabled"),
                 ("use_components", "default_use_components"),
                 ("flatten_hierarchy", "default_flatten_hierarchy"),
+                ("layered_textures", "default_layered_textures"),
                 ("mmu_slicer_format", "default_mmu_slicer_format"),
                 ("export_mode", "default_export_mode"),
                 ("batch_keep_hierarchy", "default_batch_keep_hierarchy"),
@@ -738,6 +753,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             sub.prop(self, "export_hidden")
             sub.prop(self, "include_disabled")
             col.prop(self, "use_mesh_modifiers")
+            if settings.get("use_orca_format") == "STANDARD":
+                col.prop(self, "layered_textures")
             col.prop(self, "global_scale")
             self._draw_size(layout, context)
             self._draw_archive(layout)
@@ -773,6 +790,9 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
                 tip.scale_y = 0.7
                 tip.label(text="Spec-compliant export with proper components.", icon="INFO")
                 tip.label(text="Materials exported as basematerials/textures.")
+            if self.use_orca_format != "PAINT":
+                body.use_property_split = True
+                body.prop(self, "layered_textures")
 
         # --- Geometry ---
         header, body = layout.panel("EXPORT_3MF_geometry", default_closed=False)
@@ -846,6 +866,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             compression_level=self.compression_level,
             use_orca_format=self.use_orca_format,
             use_components=self.use_components,
+            layered_textures=self.layered_textures,
             flatten_hierarchy=self.flatten_hierarchy,
             mmu_slicer_format=self.mmu_slicer_format,
             subdivision_depth=self.subdivision_depth,
@@ -1150,7 +1171,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
                 ctx.safe_report({"WARNING"}, "One Part needs the Standard 3MF format; exported separate parts")
 
             clear_all_raw_geometry()
-            result = exporter.execute(context, archive, blender_objects, global_scale)
+            with flattened_layers(mesh_objects, ctx.options.layered_textures == "FLATTEN", ctx.safe_report):
+                result = exporter.execute(context, archive, blender_objects, global_scale)
             finished = result == {"FINISHED"}
             if finished:
                 # A note, not a warning: the export worked. Said last, so it isn't replaced.

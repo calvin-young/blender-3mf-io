@@ -233,6 +233,19 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         default=True,
     )
 
+    default_layered_textures: bpy.props.EnumProperty(
+        name="Layered Textures",
+        description="What to write for materials that blend texture layers (labels, decals)",
+        items=[
+            ("FLATTEN", "Flatten",
+             "Bake the layers into one texture per part, which every program shows. "
+             "The scene keeps its layers"),
+            ("KEEP", "Keep Layers",
+             "Write the layers as they are (multiproperties). Some programs show only one layer"),
+        ],
+        default="FLATTEN",
+    )
+
     default_flatten_hierarchy: bpy.props.BoolProperty(
         name="Flatten Hierarchy",
         description="Write child meshes directly as top-level build items instead of "
@@ -615,6 +628,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
             col.prop(self, "default_apply_modifiers")
             col.prop(self, "default_use_components")
             col.prop(self, "default_flatten_hierarchy")
+            col.prop(self, "default_layered_textures")
             col.separator()
             col.prop(self, "default_export_location", text="Location")
             col.prop(self, "default_global_scale", text="Scale")
