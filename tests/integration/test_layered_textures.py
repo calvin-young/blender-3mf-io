@@ -405,6 +405,21 @@ class TestFlattenOnExport(LayeredTexturesTestCase):
         self.assertIn(red, colors)  # the base texture
         self.assertIn((0.0, 0.0, 0.0), colors)  # the black half of the label over it
 
+    def test_faces_without_material_flatten_white(self):
+        # Faces with no material print white in the flattened texture (Decal Press, 2026-12-02).
+        self.obj.data.materials.append(None)
+        self.obj.data.polygons[1].material_index = len(self.obj.material_slots) - 1
+        self.export_model(layered_textures="FLATTEN")
+        for obj in list(bpy.data.objects):
+            bpy.data.objects.remove(obj)
+        obj = self.import_file(self.temp_file)
+        images = {n.image for s in obj.material_slots if s.material
+                  for n in s.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+        self.assertEqual(len(images), 1)
+        pixels = list(images.pop().pixels)
+        colors = {tuple(round(c, 2) for c in pixels[i:i + 3]) for i in range(0, len(pixels), 4)}
+        self.assertIn((1.0, 1.0, 1.0), colors)
+
     def test_keep_writes_layers(self):
         root, _ = self.export_model(layered_textures="KEEP")
         self.assertEqual(len(self.resources(root, "multiproperties")), 1)
