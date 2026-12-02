@@ -8,6 +8,8 @@ pid/p1 attributes, and ``write_metadata``.
 
 import bpy
 import bmesh
+import contextlib
+import io
 import unittest
 import zipfile
 import xml.etree.ElementTree as ET
@@ -20,7 +22,7 @@ SLIC3R_NS = "http://schemas.slic3r.org/3mf/2017/06"
 class ExportTexturedObjectTests(Blender3mfTestCase):
     """An object with textured triangles names a default property."""
 
-    def test_textured_object_has_pid_and_pindex(self):
+    def _export_textured_cube(self):
         bpy.ops.mesh.primitive_cube_add()
         cube = bpy.context.object
         image = bpy.data.images.new("tex", 4, 4)
@@ -39,6 +41,9 @@ class ExportTexturedObjectTests(Blender3mfTestCase):
         result = bpy.ops.export_mesh.threemf(filepath=str(self.temp_file), use_orca_format="STANDARD")
         self.assertIn("FINISHED", result)
 
+    def test_textured_object_has_pid_and_pindex(self):
+        self._export_textured_cube()
+
         with zipfile.ZipFile(str(self.temp_file), "r") as archive:
             root = ET.fromstring(archive.read("3D/3dmodel.model"))
         ns = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
@@ -47,6 +52,81 @@ class ExportTexturedObjectTests(Blender3mfTestCase):
         self.assertIsNotNone(triangle.get("p2"))
         self.assertEqual(obj.get("pid"), triangle.get("pid"))
         self.assertEqual(obj.get("pindex"), "0")
+
+    def test_reimport_does_not_warn_about_the_default(self):
+        """The texture group named as the object's default is found on import."""
+        self._export_textured_cube()
+        self.clean_scene()
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        self.assertIn("FINISHED", result)
+        self.assertNotIn("material collection", output.getvalue())
+
+
+class ObjectDefaultPropertyImportTests(Blender3mfTestCase):
+    """Object-level pid/pindex: a texture group is valid; broken references still warn."""
+
+    def _import(self, pid, pindex):
+        material_ns = "http://schemas.microsoft.com/3dmanufacturing/material/2015/02"
+        model = f"""<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="{MODEL_NS}" xmlns:m="{material_ns}" unit="millimeter">
+  <resources>
+    <basematerials id="1"><base name="Red" displaycolor="#FF0000"/></basematerials>
+    <m:texture2d id="2" path="/3D/Textures/missing.png" contenttype="image/png"/>
+    <m:texture2dgroup id="3" texid="2">
+      <m:tex2coord u="0" v="0"/><m:tex2coord u="1" v="0"/><m:tex2coord u="0" v="1"/>
+    </m:texture2dgroup>
+    <object id="4" type="model" pid="{pid}" pindex="{pindex}">
+      <mesh>
+        <vertices>
+          <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/>
+          <vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
+        </vertices>
+        <triangles>
+          <triangle v1="0" v2="2" v3="1" pid="3" p1="0" p2="2" p3="1"/>
+          <triangle v1="0" v2="1" v3="3" pid="3" p1="0" p2="1" p3="2"/>
+          <triangle v1="0" v2="3" v3="2" pid="1" p1="0"/>
+          <triangle v1="1" v2="2" v3="3" pid="1" p1="0"/>
+        </triangles>
+      </mesh>
+    </object>
+  </resources>
+  <build><item objectid="4"/></build>
+</model>"""
+        with zipfile.ZipFile(str(self.temp_file), "w") as archive:
+            archive.writestr("[Content_Types].xml", (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+                '</Types>'))
+            archive.writestr("_rels/.rels", (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
+                'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+                '</Relationships>'))
+            archive.writestr("3D/3dmodel.model", model)
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        self.assertIn("FINISHED", result)
+        return output.getvalue()
+
+    def test_texture_group_default_does_not_warn(self):
+        self.assertNotIn("material collection", self._import(pid="3", pindex="0"))
+
+    def test_texture_group_index_out_of_range_warns(self):
+        self.assertIn("refers to material collection 3 with index 3", self._import(pid="3", pindex="3"))
+
+    def test_missing_property_group_warns(self):
+        self.assertIn("refers to material collection 9 with index 0", self._import(pid="9", pindex="0"))
+
+    def test_basematerial_index_out_of_range_warns(self):
+        self.assertIn("refers to material collection 1 with index 5", self._import(pid="1", pindex="5"))
 
 
 class ExportTriangleMaterialTests(Blender3mfTestCase):
