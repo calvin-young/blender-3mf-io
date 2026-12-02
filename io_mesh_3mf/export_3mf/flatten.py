@@ -33,7 +33,7 @@ PADDING = 4  # texels around each island, filled with its edge colors
 SWATCH = 4  # side of a plain-color swatch, in texels
 MAX_SIDE = 16384  # longest side of the flattened image
 MAX_PIXELS = 64_000_000  # whole flattened image
-NO_MATERIAL = (0.8, 0.8, 0.8)  # what Blender shows on faces without a material
+NO_MATERIAL = (1.0, 1.0, 1.0)  # faces without a material print white (Calvin, 2026-12-02)
 CHUNK = 4_000_000  # texels rasterized per numpy batch
 
 
