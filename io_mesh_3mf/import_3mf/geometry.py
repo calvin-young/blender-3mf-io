@@ -691,7 +691,14 @@ def read_objects(
             else:
                 try:
                     index = int(pindex)
-                    material = ctx.resource_materials[pid][index]
+                    if pid in ctx.resource_texture_groups:
+                        # A texture group is a valid default property for an object (the
+                        # exporter writes one for textured objects). Triangles without a
+                        # pid of their own take their coordinates from it.
+                        if not 0 <= index < len(ctx.resource_texture_groups[pid].tex2coords):
+                            raise KeyError(pid)
+                    else:
+                        material = ctx.resource_materials[pid][index]
                 except KeyError:
                     if ctx.options.import_materials != "NONE":
                         warn(
