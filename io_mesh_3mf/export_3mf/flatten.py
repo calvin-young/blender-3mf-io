@@ -207,7 +207,9 @@ def _to_linear(img, rgb):
 
 
 def _sample(px, uv, extension, closest):
-    """Sample an (h, w, 4) image at uv (n, 2) like Blender's Image Texture."""
+    """Sample an (h, w, 4) image at uv (n, 2) like Blender's Image Texture.
+
+    Returns straight (unpremultiplied) color and alpha."""
     h, w = px.shape[:2]
     x = uv[:, 0] * w - 0.5
     y = uv[:, 1] * h - 0.5
@@ -227,7 +229,12 @@ def _sample(px, uv, extension, closest):
             val = px[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)]
         else:  # REPEAT (and MIRROR, treated as repeat)
             val = px[yi % h, xi % w]
-        out += val * weight
+        # Interpolate with premultiplied alpha, as Blender does, so the color of
+        # transparent texels doesn't darken a decal's edges.
+        out[:, :3] += val[:, :3] * val[:, 3:4] * weight
+        out[:, 3:4] += val[:, 3:4] * weight
+    a = out[:, 3:4]
+    out[:, :3] = np.where(a > 1e-6, out[:, :3] / np.maximum(a, 1e-6), 0.0)
     return out
 
 
@@ -370,7 +377,9 @@ def _raster(tri_px, w, h):
 
 
 def _dilate(rgb, filled, steps):
-    """Spread island colors into empty texels next to them, steps times."""
+    """Spread island colors into empty texels next to them, steps times.
+
+    Returns (rgb, filled mask)."""
     h, w = filled.shape
     for _ in range(steps):
         if filled.all():
@@ -391,7 +400,67 @@ def _dilate(rgb, filled, steps):
         new = (~filled) & (cnt > 0)
         rgb[new] = acc[new] / cnt[new][:, None]
         filled = filled | new
-    return rgb
+    return rgb, filled
+
+
+def _uv_islands(tris, loop_uv, tri_loops, limit=256):
+    """tris split into groups connected in UV space (sharing a corner's UV).
+
+    Each group gets its own rectangle in the atlas, so the unused space between a
+    texture's islands (e.g. an earlier flattened image's) isn't copied along. More
+    than limit groups stay one group, so a mesh with an island per face doesn't
+    get thousands of padded rectangles.
+    """
+    if len(tris) < 2:
+        return [tris]
+    corner = np.round(loop_uv[tri_loops[tris]].reshape(-1, 2), 6)
+    _, point = np.unique(corner, axis=0, return_inverse=True)
+    point = point.ravel().reshape(-1, 3)
+    parent = np.arange(point.max() + 1)
+    edges = np.concatenate([point[:, [0, 1]], point[:, [1, 2]]])
+    while True:
+        a, b = parent[edges[:, 0]], parent[edges[:, 1]]
+        lo, hi = np.minimum(a, b), np.maximum(a, b)
+        if (lo == hi).all():
+            break
+        np.minimum.at(parent, hi, lo)
+        while True:  # pointer jumping
+            nxt = parent[parent]
+            if (nxt == parent).all():
+                break
+            parent = nxt
+    label = parent[point[:, 0]]
+    groups, inverse = np.unique(label, return_inverse=True)
+    if len(groups) > limit:
+        return [tris]
+    order = np.argsort(inverse.ravel(), kind="stable")
+    bounds = np.searchsorted(inverse.ravel()[order], np.arange(1, len(groups)))
+    return np.split(tris[order], bounds)
+
+
+def _merge_overlapping(islands):
+    """Islands of one material and layout whose rectangles overlap become one."""
+    out = []
+    for isl in islands:
+        isl = dict(isl)
+        merged = True
+        while merged:
+            merged = False
+            for k, other in enumerate(out):
+                if other["stack"] is not isl["stack"] or other["layout"] is not isl["layout"]:
+                    continue
+                lo = np.maximum(isl["lmin"], other["lmin"])
+                hi = np.minimum(isl["lmin"] + isl["extent"], other["lmin"] + other["extent"])
+                if (hi > lo).all():
+                    del out[k]
+                    top = np.maximum(isl["lmin"] + isl["extent"], other["lmin"] + other["extent"])
+                    isl["lmin"] = np.minimum(isl["lmin"], other["lmin"])
+                    isl["extent"] = top - isl["lmin"]
+                    isl["tris"] = np.concatenate([isl["tris"], other["tris"]])
+                    merged = True
+                    break
+        out.append(isl)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -457,29 +526,53 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
 
     world_area = _tri_area(tri_world)
     images = {}
-    islands = []  # dicts: tris, stack, layout (layer), scale, lmin, size
-    swatches = {}  # 8-bit color -> list of material indices
+    islands = []  # dicts: tris, stack, layout (layer), lmin, extent, wh
+    swatches = {}  # 8-bit color -> list of loop index arrays
     swatch_color = {}
+
+    def add_swatch(rgb, loops):
+        key = tuple(np.round(_linear_to_srgb(rgb) * 255).astype(int))
+        swatches.setdefault(key, []).append(loops)
+        swatch_color[key] = rgb
+
     for mi, stack in enumerate(stacks):
         tris = np.flatnonzero(tri_mat == mi)
         if not len(tris):
             continue
         textured = [layer for layer in stack if layer["kind"] == "IMAGE"]
         if not textured:
-            rgb = _evaluate(stack, {}, images, 1)[0]
-            key = tuple(np.round(_linear_to_srgb(rgb) * 255).astype(int))
-            swatches.setdefault(key, []).append(mi)
-            swatch_color[key] = rgb
+            add_swatch(_evaluate(stack, {}, images, 1)[0], tri_loops[tris].ravel())
             continue
-        best, best_density = None, -1.0
-        area3 = world_area[tris].sum()
-        for layer in textured:
-            w, h = layer["image"].size
-            uv = uvs(layer["uv"])[tri_loops[tris]]
-            density = math.sqrt(w * h * _tri_area(uv).sum() / max(area3, 1e-12))
-            if density > best_density:
-                best, best_density = layer, density
-        islands.append({"tris": tris, "stack": stack, "layout": best})
+        # Each triangle is laid out in the sharpest texture that maps it to an area. One
+        # whose every texture maps it to a point (e.g. a face that was a plain-color swatch
+        # in an earlier Flatten) can't be rasterized: it shows one color, so it gets a swatch.
+        left, choices = tris, list(textured)
+        while len(left) and choices:
+            best, best_density, best_ok = None, -1.0, None
+            for layer in choices:
+                w, h = layer["image"].size
+                uv_area = _tri_area(uvs(layer["uv"])[tri_loops[left]] * (w, h))
+                ok = uv_area > 1e-9
+                if not ok.any():
+                    continue
+                density = math.sqrt(uv_area[ok].sum() / max(world_area[left[ok]].sum(), 1e-12))
+                if density > best_density:
+                    best, best_density, best_ok = layer, density, ok
+            if best is None:
+                break
+            islands += [{"tris": part, "stack": stack, "layout": best}
+                        for part in _uv_islands(left[best_ok], uvs(best["uv"]), tri_loops)]
+            left = left[~best_ok]
+            choices.remove(best)
+        if len(left):
+            loops = tri_loops[left]
+            needed = {layer["uv"] for layer in textured}
+            at = {k: uvs(k)[loops].mean(axis=1) for k in needed}
+            colors = _evaluate(stack, at, images, len(left))
+            keys = np.round(_linear_to_srgb(colors) * 255).astype(np.int64)
+            _, first, inverse = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+            for j, i in enumerate(first):
+                add_swatch(colors[i], loops[inverse.ravel() == j].ravel())
 
     # Island extents in the layout texture's texels.
     for isl in islands:
@@ -491,6 +584,7 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
         lmax = np.ceil(px.max(axis=0)).astype(np.int64) + PADDING
         isl["extent"] = np.maximum(lmax - isl["lmin"], 1)
         isl["wh"] = np.array((w, h), dtype=np.float64)
+    islands = _merge_overlapping(islands)
 
     scale = 1.0
     while True:
@@ -505,6 +599,7 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
                         f"{scale:.0%} of their resolution")
 
     rgb = np.zeros((ah, aw, 3), dtype=np.float32)
+    used = np.zeros((ah, aw), dtype=bool)
     new_uv = np.zeros((nl, 2), dtype=np.float64)
     for isl, (ox, oy), size in zip(islands, pos, sizes):
         iw, ih = size
@@ -525,6 +620,7 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
             else:
                 yy, xx = np.clip(yy, 0, th - 1), np.clip(xx, 0, tw - 1)
             rgb[oy:oy + ih, ox:ox + iw] = _to_linear(lay["image"], src[yy][:, xx, :3])
+            used[oy:oy + ih, ox:ox + iw] = True
             continue
         ys, xs, ts, bary = _raster(local, iw, ih)
         tile = np.zeros((ih, iw, 3), dtype=np.float32)
@@ -535,14 +631,19 @@ def flatten_object(obj, name=None, uv_map="Flattened", remove_layer_uvs=True,
             at = {k: np.einsum("mk,mkj->mj", bary, uvs(k)[corner]) for k in needed}
             tile[ys, xs] = _evaluate(isl["stack"], at, images, len(ts))
             filled[ys, xs] = True
-        tile = _dilate(tile, filled, PADDING + 1)
-        rgb[oy:oy + ih, ox:ox + iw] = tile
-    for (key, mis), (ox, oy) in zip(swatches.items(), pos[len(islands):]):
+        tile, filled = _dilate(tile, filled, PADDING + 1)
+        rgb[oy:oy + ih, ox:ox + iw][filled] = tile[filled]
+        used[oy:oy + ih, ox:ox + iw] |= filled
+    for (key, groups), (ox, oy) in zip(swatches.items(), pos[len(islands):]):
         rgb[oy:oy + SWATCH, ox:ox + SWATCH] = swatch_color[key]
+        used[oy:oy + SWATCH, ox:ox + SWATCH] = True
         centre = ((ox + SWATCH / 2) / aw, (oy + SWATCH / 2) / ah)
-        for mi in mis:
-            loops = tri_loops[tri_mat == mi].ravel()
+        for loops in groups:
             new_uv[loops] = centre
+    # Texels no face reads: the average color rather than black, so the image looks clean
+    # in an image editor and nothing dark can bleed in through a reader's mipmaps.
+    if used.any() and not used.all():
+        rgb[~used] = rgb[used].mean(axis=0)
 
     old = [m for m in mats if m is not None]
     layer_uvs = {x["uv"] for st in stacks for x in st[1:] if x["kind"] == "IMAGE"}
