@@ -185,6 +185,9 @@ Build Manager (the software that ships with HP Jet Fusion printers). Linux: Orca
 
 ## Benchmarks (partial: run still in progress at 03:42, remaining files to be added)
 
+What these numbers mean, the cross-program charts, the structure benchmark (one big mesh vs copies vs instances),
+why the fork is faster and a 3MF feature matrix per program: [BENCHMARKS.md](BENCHMARKS.md).
+
 Blender rows: time inside Blender for import (+ export, Standard). Other tools: wall clock per process. PrusaSlicer memory isn't measurable through Flatpak. Assimp's 3MF writer drops geometry under components (empty files). pymeshlab loads only the first object of multi-object files. Upstream master needs over 15 minutes to export layered-texture builds (timeouts).
 
 ### Load (read into memory): seconds / peak memory
