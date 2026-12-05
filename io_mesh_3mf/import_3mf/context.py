@@ -61,6 +61,7 @@ class ImportOptions:
     shared_paint_texture: bool = True  # Pack all solid-paint parts into one shared UV texture
     object_names: str = "PART"  # "PART" | "FILE"
     join_components: bool = False  # One Blender object per part, even if it has several components
+    group_components: bool = True  # A collection per part with several components (when not joined)
 
 
 # ---------------------------------------------------------------------------

@@ -119,17 +119,19 @@ def build_items(
 def _name_part(
     ctx: "ImportContext", resource_object: ResourceObject, created: list, total_items: int
 ) -> None:
-    """Apply the Join Components and Object Names options to the objects one build item created.
+    """Apply the Join Components, Group Components and Object Names options to one build item's objects.
 
     :param created: The top-level objects the build item created.
     """
     if not created:
         return
-    if ctx.options.join_components and (len(created) > 1 or created[0].children):
-        name = created[0].name
-        if resource_object.metadata is not None and "Title" in resource_object.metadata:
-            name = str(resource_object.metadata["Title"].value)
+    several = len(created) > 1 or bool(created[0].children)
+    name = created[0].name
+    if resource_object.metadata is not None and "Title" in resource_object.metadata:
+        name = str(resource_object.metadata["Title"].value)
+    if ctx.options.join_components and several:
         created = [_join_objects(ctx, created, name)]
+    stem = ""
     if ctx.options.object_names == "FILE":
         stem = os.path.splitext(os.path.basename(ctx.current_archive_path or ""))[0]
         if stem:
@@ -138,6 +140,28 @@ def _name_part(
             else:
                 for obj in created:
                     obj.name = f"{stem}_{obj.name}"
+    if ctx.options.group_components and several and not ctx.options.join_components:
+        _group_objects(created, f"{stem}_{name}" if stem else name)
+
+
+def _group_objects(top_objects: list, name: str) -> bpy.types.Collection:
+    """Move objects and their children into a new collection called *name*.
+
+    The collection goes where the objects were, so the part stays inside the import's collection.
+
+    :return: The new collection.
+    """
+    hierarchy = []
+    for obj in top_objects:
+        hierarchy += [obj] + list(obj.children_recursive)
+    parents = list(top_objects[0].users_collection) or [bpy.context.scene.collection]
+    group = bpy.data.collections.new(name)
+    parents[0].children.link(group)
+    for obj in hierarchy:
+        for collection in list(obj.users_collection):
+            collection.objects.unlink(obj)
+        group.objects.link(obj)
+    return group
 
 
 def _join_objects(ctx: "ImportContext", top_objects: list, name: str) -> bpy.types.Object:

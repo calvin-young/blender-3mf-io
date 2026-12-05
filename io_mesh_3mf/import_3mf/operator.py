@@ -164,6 +164,12 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                     "instead of a parent with a child object per component",
         default=False,
     )
+    group_components: bpy.props.BoolProperty(
+        name="Group Components",
+        description="Put the objects of a part made of several components in a collection of their own, "
+                    "named after the part. Not used with Join Components",
+        default=True,
+    )
     import_location: bpy.props.EnumProperty(
         name="Location",
         description="Where to place imported objects in the scene",
@@ -279,6 +285,9 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         box.prop(self, "reuse_materials")
         box.prop(self, "object_names")
         box.prop(self, "join_components")
+        row = box.row()
+        row.active = not self.join_components
+        row.prop(self, "group_components")
 
         layout.separator()
         placement_box = layout.box()
@@ -319,6 +328,8 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             self.reuse_materials = prefs.preferences.default_reuse_materials
             self.object_names = prefs.preferences.default_object_names
             self.join_components = prefs.preferences.default_join_components
+            if hasattr(prefs.preferences, "default_group_components"):
+                self.group_components = prefs.preferences.default_group_components
             self.import_location = prefs.preferences.default_import_location
             self.origin_to_geometry = prefs.preferences.default_origin_to_geometry
             if hasattr(prefs.preferences, "default_scene_unit"):
@@ -461,6 +472,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             shared_paint_texture=self.shared_paint_texture,
             object_names=self.object_names,
             join_components=self.join_components,
+            group_components=self.group_components,
         )
         ctx = ImportContext(options=options, operator=self)
 
