@@ -233,10 +233,11 @@ class TestFinishedExportNote(PartNameTestCase):
 class TestPreferencesMirrorOptions(unittest.TestCase):
     """Every export and import option has a default in the add-on preferences."""
 
-    # Chosen for each export, not settings to default: a picture or a slicer profile file.
+    # Chosen for each export or import, not settings to default: a picture, a slicer profile file,
+    # the collection to import into.
     NOT_MIRRORED = {
         "filter_glob", "files", "directory", "filepath", "show_advanced",
-        "slicer_profile", "thumbnail_image", "thumbnail_image_path",
+        "slicer_profile", "thumbnail_image", "thumbnail_image_path", "collection_name",
     }
     RENAMED = {
         "use_mesh_modifiers": "default_apply_modifiers",
