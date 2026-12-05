@@ -195,6 +195,15 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         "Prevents material duplication when re-importing edited files",
         default=True,
     )
+    default_collection_mode: bpy.props.EnumProperty(
+        name="Collection",
+        description="Which collection imported objects go into",
+        items=[
+            ("ACTIVE", "Active Collection", "Put imported objects in the active collection"),
+            ("NEW", "New Collection", "Put each import into a new collection named after the file"),
+        ],
+        default="ACTIVE",
+    )
 
     default_import_location: bpy.props.EnumProperty(
         name="Import Location",
@@ -420,6 +429,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         col.separator()
         col.prop(self, "default_import_materials", icon="MATERIAL")
         col.prop(self, "default_reuse_materials", icon="LINKED")
+        col.prop(self, "default_collection_mode")
         col.separator()
         col.label(text="Placement:", icon="OBJECT_ORIGIN")
         col.prop(self, "default_import_location")

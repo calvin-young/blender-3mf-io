@@ -281,5 +281,54 @@ class ImportHiddenObjectTests(Blender3mfTestCase):
         self.assertGreater(len(bpy.data.objects), 0)
 
 
+class ImportCollectionTests(Blender3mfTestCase):
+    """Test the Collection option, which picks where imported objects go."""
+
+    def _create_test_3mf(self):
+        """Create a 3MF with two parts."""
+        bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+        bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0))
+        bpy.ops.export_mesh.threemf(filepath=str(self.temp_file))
+        self.clean_scene()
+
+    def _collections_of_objects(self):
+        return {c.name for obj in bpy.data.objects for c in obj.users_collection}
+
+    def test_active_collection_default(self):
+        """By default, objects go into the active collection."""
+        self._create_test_3mf()
+        active = bpy.context.collection
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        self.assertEqual(self._collections_of_objects(), {active.name})
+
+    def test_new_collection_named_after_file(self):
+        """New Collection puts every imported object in one collection named after the file."""
+        self._create_test_3mf()
+        active = bpy.context.collection
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), collection_mode="NEW")
+        name = self.temp_file.stem
+        self.assertEqual(self._collections_of_objects(), {name})
+        self.assertIn(name, active.children)
+        self.assertEqual(len(bpy.data.collections[name].objects), 2)
+        self.assertEqual(bpy.context.collection, active, "The active collection is unchanged afterwards")
+
+    def test_existing_collection(self):
+        """Existing Collection puts objects in the chosen collection."""
+        self._create_test_3mf()
+        target = bpy.data.collections.new("Parts")
+        bpy.context.scene.collection.children.link(target)
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), collection_mode="EXISTING",
+                                    collection_name="Parts")
+        self.assertEqual(self._collections_of_objects(), {"Parts"})
+
+    def test_missing_existing_collection_falls_back(self):
+        """A collection name that doesn't exist imports into the active collection."""
+        self._create_test_3mf()
+        active = bpy.context.collection
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), collection_mode="EXISTING",
+                                    collection_name="Nowhere")
+        self.assertEqual(self._collections_of_objects(), {active.name})
+
+
 if __name__ == "__main__":
     unittest.main()
