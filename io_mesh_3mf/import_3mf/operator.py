@@ -173,6 +173,12 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                     "instead of a parent with a child object per component",
         default=False,
     )
+    group_components: bpy.props.BoolProperty(
+        name="Group Components",
+        description="Put the objects of a part made of several components in a collection of their own, "
+                    "named after the part. Not used with Join Components",
+        default=True,
+    )
     link_identical_meshes: bpy.props.BoolProperty(
         name="Link Identical Meshes",
         description="Copies of the same part, stored as separate meshes in the file, share one mesh after "
@@ -298,6 +304,9 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         box.prop(self, "reuse_images")
         box.prop(self, "object_names")
         box.prop(self, "join_components")
+        row = box.row()
+        row.active = not self.join_components
+        row.prop(self, "group_components")
         box.prop(self, "link_identical_meshes")
 
         layout.separator()
@@ -342,6 +351,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                 ("reuse_images", "default_reuse_images"),
                 ("object_names", "default_object_names"),
                 ("join_components", "default_join_components"),
+                ("group_components", "default_group_components"),
                 ("link_identical_meshes", "default_link_identical_meshes"),
                 ("import_location", "default_import_location"),
                 ("origin_to_geometry", "default_origin_to_geometry"),
@@ -476,6 +486,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             shared_paint_texture=self.shared_paint_texture,
             object_names=self.object_names,
             join_components=self.join_components,
+            group_components=self.group_components,
         )
         ctx = ImportContext(options=options, operator=self)
 

@@ -356,6 +356,11 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         description="Import a part made of several components as one object",
         default=False,
     )
+    default_group_components: bpy.props.BoolProperty(
+        name="Group Components",
+        description="Put the objects of a part made of several components in a collection of their own",
+        default=True,
+    )
     default_link_identical_meshes: bpy.props.BoolProperty(
         name="Link Identical Meshes",
         description="Copies of the same part, stored as separate meshes in the file, share one mesh after import",
@@ -667,6 +672,9 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         box.prop(self, "default_reuse_images")
         box.prop(self, "default_object_names")
         box.prop(self, "default_join_components")
+        row = box.row()
+        row.active = not self.default_join_components
+        row.prop(self, "default_group_components")
         box.prop(self, "default_link_identical_meshes")
 
         layout.separator()

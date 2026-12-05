@@ -304,6 +304,32 @@ class TestImportNames(PartNameTestCase):
         self.assertEqual(objects[0].name, "assembly")
         self.assertEqual(len(objects[0].data.vertices), 16)
 
+    def test_group_components(self):
+        bpy.ops.object.empty_add()
+        assembly = bpy.context.active_object
+        assembly.name = "assembly"
+        for index, name in enumerate(("wheel", "axle")):
+            self.add_cube(name, location=(index * 3, 0, 0)).parent = assembly
+        self.add_cube("loose", location=(9, 0, 0))
+        path = self.export("assembly.3mf")
+
+        self.clean_scene()
+        bpy.ops.import_mesh.threemf(filepath=path)
+        group = bpy.data.collections.get("assembly")
+        self.assertIsNotNone(group, "A part with components gets a collection of its own by default")
+        self.assertEqual(sorted(obj.name for obj in group.objects), ["axle", "wheel"])
+        self.assertIn(group.name, bpy.context.collection.children)
+        self.assertEqual([c.name for c in bpy.data.objects["loose"].users_collection],
+                         [bpy.context.collection.name], "A part without components isn't grouped")
+
+        self.clean_scene()
+        bpy.ops.import_mesh.threemf(filepath=path, group_components=False)
+        self.assertIsNone(bpy.data.collections.get("assembly"))
+
+        self.clean_scene()
+        bpy.ops.import_mesh.threemf(filepath=path, join_components=True)
+        self.assertIsNone(bpy.data.collections.get("assembly"), "Joined parts aren't grouped")
+
 
 if __name__ == "__main__":
     unittest.main()
