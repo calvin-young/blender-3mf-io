@@ -144,6 +144,23 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         ],
         default="MATERIALS",
     )
+    collection_mode: bpy.props.EnumProperty(
+        name="Collection",
+        description="Which collection the imported objects go into",
+        items=[
+            ("ACTIVE", "Active Collection", "Put imported objects in the active collection"),
+            ("NEW", "New Collection",
+             "Put everything imported into a new collection inside the active one, named after "
+             "the file, or after the folder when several files are imported at once"),
+            ("EXISTING", "Existing Collection", "Put imported objects in a collection chosen below"),
+        ],
+        default="ACTIVE",
+    )
+    collection_name: bpy.props.StringProperty(
+        name="Collection Name",
+        description="The existing collection to import into",
+        default="",
+    )
     reuse_materials: bpy.props.BoolProperty(
         name="Reuse Existing Materials",
         description="Match and reuse existing Blender materials by name and color. "
@@ -301,6 +318,9 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         box.label(text="Import Options:", icon="IMPORT")
         box.prop(self, "import_materials")
         box.prop(self, "reuse_materials")
+        box.prop(self, "collection_mode")
+        if self.collection_mode == "EXISTING":
+            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
         box.prop(self, "reuse_images")
         box.prop(self, "object_names")
         box.prop(self, "join_components")
@@ -348,6 +368,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                 ("global_scale", "default_import_global_scale"),
                 ("import_materials", "default_import_materials"),
                 ("reuse_materials", "default_reuse_materials"),
+                ("collection_mode", "default_collection_mode"),
                 ("reuse_images", "default_reuse_images"),
                 ("object_names", "default_object_names"),
                 ("join_components", "default_join_components"),
@@ -460,6 +481,32 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
     # ----- Main entry point -------------------------------------------------
 
+    def _enter_target_collection(self, context: bpy.types.Context, paths: list) -> None:
+        """Make the collection chosen in Collection the active one, creating it if it's new.
+
+        :param paths: The files being imported, which name a new collection.
+        """
+        if self.collection_mode == "NEW":
+            if len(paths) == 1:
+                name = os.path.splitext(os.path.basename(paths[0]))[0]
+            else:
+                name = os.path.basename(os.path.dirname(os.path.abspath(paths[0]))) or "3MF Import"
+            collection = bpy.data.collections.new(name)
+            context.collection.children.link(collection)
+        elif self.collection_mode == "EXISTING" and self.collection_name:
+            collection = bpy.data.collections.get(self.collection_name)
+            if collection is None:
+                self.safe_report({"WARNING"}, f"No collection named {self.collection_name}; "
+                                              "importing into the active collection")
+                return
+        else:
+            return
+        layer_collection = _find_layer_collection(context.view_layer.layer_collection, collection)
+        if layer_collection is None:  # Not in this scene yet.
+            context.scene.collection.children.link(collection)
+            layer_collection = _find_layer_collection(context.view_layer.layer_collection, collection)
+        context.view_layer.active_layer_collection = layer_collection
+
     def execute(self, context: bpy.types.Context) -> Set[str]:
         """Import one or more 3MF files."""
         self._progress_begin(context, "Importing 3MF...")
@@ -508,16 +555,21 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         if bpy.ops.object.select_all.poll():
             bpy.ops.object.select_all(action="DESELECT")
 
+        original_layer_collection = context.view_layer.active_layer_collection
+        self._enter_target_collection(context, paths)
         num_paths = len(paths)
-        for file_idx, path in enumerate(paths):
-            ctx.current_archive_path = path
-            basename = os.path.basename(path)
-            # Each file gets an equal share of the bar, so it moves forward
-            # across many files rather than resetting 0→100 for each one.
-            self._progress_file_share = (file_idx * 100 / num_paths, 1 / num_paths)
-            self._progress_prefix = f"File {file_idx + 1}/{num_paths}: " if num_paths > 1 else ""
-            self._progress_update(5, f"Reading {basename}...")
-            self._import_single_archive(ctx, path, context, scene_metadata, annotations)
+        try:
+            for file_idx, path in enumerate(paths):
+                ctx.current_archive_path = path
+                basename = os.path.basename(path)
+                # Each file gets an equal share of the bar, so it moves forward
+                # across many files rather than resetting 0→100 for each one.
+                self._progress_file_share = (file_idx * 100 / num_paths, 1 / num_paths)
+                self._progress_prefix = f"File {file_idx + 1}/{num_paths}: " if num_paths > 1 else ""
+                self._progress_update(5, f"Reading {basename}...")
+                self._import_single_archive(ctx, path, context, scene_metadata, annotations)
+        finally:
+            context.view_layer.active_layer_collection = original_layer_collection
         self._progress_file_share = (0.0, 1.0)
         self._progress_prefix = ""
 
@@ -1069,3 +1121,14 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             bpy.ops.mmu.import_paint_popup("INVOKE_DEFAULT", object_name=paint_obj_name)
         except Exception as e:
             debug(f"Could not show paint popup: {e}")
+
+
+def _find_layer_collection(layer_collection, collection):
+    """Find the layer collection that shows *collection* in a view layer, or ``None``."""
+    if layer_collection.collection == collection:
+        return layer_collection
+    for child in layer_collection.children:
+        found = _find_layer_collection(child, collection)
+        if found is not None:
+            return found
+    return None

@@ -333,6 +333,15 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         "Prevents material duplication when re-importing edited files",
         default=True,
     )
+    default_collection_mode: bpy.props.EnumProperty(
+        name="Collection",
+        description="Which collection imported objects go into",
+        items=[
+            ("ACTIVE", "Active Collection", "Put imported objects in the active collection"),
+            ("NEW", "New Collection", "Put each import into a new collection named after the file"),
+        ],
+        default="ACTIVE",
+    )
     default_reuse_images: bpy.props.BoolProperty(
         name="Reuse Existing Images",
         description="Reuse an image of the same name (or a numbered copy) when its file contents are identical, "
@@ -669,6 +678,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         box.label(text="Import Options:", icon="IMPORT")
         box.prop(self, "default_import_materials", text="Material Mode")
         box.prop(self, "default_reuse_materials")
+        box.prop(self, "default_collection_mode")
         box.prop(self, "default_reuse_images")
         box.prop(self, "default_object_names")
         box.prop(self, "default_join_components")
