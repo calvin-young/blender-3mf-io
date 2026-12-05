@@ -140,6 +140,23 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         ],
         default="MATERIALS",
     )
+    collection_mode: bpy.props.EnumProperty(
+        name="Collection",
+        description="Which collection the imported objects go into",
+        items=[
+            ("ACTIVE", "Active Collection", "Put imported objects in the active collection"),
+            ("NEW", "New Collection",
+             "Put everything imported into a new collection inside the active one, named after "
+             "the file, or after the folder when several files are imported at once"),
+            ("EXISTING", "Existing Collection", "Put imported objects in a collection chosen below"),
+        ],
+        default="ACTIVE",
+    )
+    collection_name: bpy.props.StringProperty(
+        name="Collection Name",
+        description="The existing collection to import into",
+        default="",
+    )
     reuse_materials: bpy.props.BoolProperty(
         name="Reuse Existing Materials",
         description="Match and reuse existing Blender materials by name and color. "
@@ -258,6 +275,9 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         box.label(text="Import Options:", icon="IMPORT")
         box.prop(self, "import_materials")
         box.prop(self, "reuse_materials")
+        box.prop(self, "collection_mode")
+        if self.collection_mode == "EXISTING":
+            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
 
         layout.separator()
         placement_box = layout.box()
@@ -296,6 +316,8 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             self.global_scale = prefs.preferences.default_global_scale
             self.import_materials = prefs.preferences.default_import_materials
             self.reuse_materials = prefs.preferences.default_reuse_materials
+            if hasattr(prefs.preferences, "default_collection_mode"):
+                self.collection_mode = prefs.preferences.default_collection_mode
             self.import_location = prefs.preferences.default_import_location
             self.origin_to_geometry = prefs.preferences.default_origin_to_geometry
             if hasattr(prefs.preferences, "default_scene_unit"):
@@ -451,6 +473,48 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         if bpy.ops.object.select_all.poll():
             bpy.ops.object.select_all(action="DESELECT")
 
+        original_layer_collection = context.view_layer.active_layer_collection
+        self._enter_target_collection(context, paths)
+        try:
+            self._import_archives(ctx, paths, context, scene_metadata, annotations)
+        finally:
+            context.view_layer.active_layer_collection = original_layer_collection
+
+        # Store scene-level data.
+        scene_metadata.store(bpy.context.scene)
+        annotations.store()
+        _store_passthrough_impl(ctx)
+
+        return self._finish_import(ctx, context)
+
+    def _enter_target_collection(self, context: bpy.types.Context, paths: list) -> None:
+        """Make the collection chosen in Collection the active one, creating it if it's new.
+
+        :param paths: The files being imported, which name a new collection.
+        """
+        if self.collection_mode == "NEW":
+            if len(paths) == 1:
+                name = os.path.splitext(os.path.basename(paths[0]))[0]
+            else:
+                name = os.path.basename(os.path.dirname(os.path.abspath(paths[0]))) or "3MF Import"
+            collection = bpy.data.collections.new(name)
+            context.collection.children.link(collection)
+        elif self.collection_mode == "EXISTING" and self.collection_name:
+            collection = bpy.data.collections.get(self.collection_name)
+            if collection is None:
+                self.safe_report({"WARNING"}, f"No collection named {self.collection_name}; "
+                                              "importing into the active collection")
+                return
+        else:
+            return
+        layer_collection = _find_layer_collection(context.view_layer.layer_collection, collection)
+        if layer_collection is None:  # Not in this scene yet.
+            context.scene.collection.children.link(collection)
+            layer_collection = _find_layer_collection(context.view_layer.layer_collection, collection)
+        context.view_layer.active_layer_collection = layer_collection
+
+    def _import_archives(self, ctx, paths: list, context, scene_metadata, annotations) -> None:
+        """Import each file in turn, reporting progress per file."""
         num_paths = len(paths)
         for file_idx, path in enumerate(paths):
             ctx.current_archive_path = path
@@ -470,11 +534,8 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                 file_end = (file_idx + 1) / num_paths * 0.95
                 pw.update(file_end, 2, f"Loaded {basename}")
 
-        # Store scene-level data.
-        scene_metadata.store(bpy.context.scene)
-        annotations.store()
-        _store_passthrough_impl(ctx)
-
+    def _finish_import(self, ctx, context: bpy.types.Context) -> Set[str]:
+        """Lay out, zoom to and report the imported objects."""
         # Grid layout (multi-file or multi-object).
         if ctx.options.import_location == "GRID":
             apply_grid_layout(ctx.imported_objects, ctx.options.grid_spacing)
@@ -927,3 +988,14 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             bpy.ops.mmu.import_paint_popup("INVOKE_DEFAULT", object_name=paint_obj_name)
         except Exception as e:
             debug(f"Could not show paint popup: {e}")
+
+
+def _find_layer_collection(layer_collection, collection):
+    """Find the layer collection that shows *collection* in a view layer, or ``None``."""
+    if layer_collection.collection == collection:
+        return layer_collection
+    for child in layer_collection.children:
+        found = _find_layer_collection(child, collection)
+        if found is not None:
+            return found
+    return None
