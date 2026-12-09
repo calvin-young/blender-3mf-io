@@ -142,6 +142,8 @@ program on the test VM. Planned, not done:
 - Report time per million *unique* triangles alongside time per file, and chart against both counts.
 - Houdini: time `hdk_read3mf` with the Read button and the cook separately (the 2026-11-05 harness pressed Read and
   then forced a cook; whether that reads the file twice is not known), and with Only Geometry on and off.
+- Headline charts: two kinds of build rather than triangle counts, dense engineering parts (about 10 parts of 4 M
+  triangles) and many small textured parts made from a few meshes; every other category in a secondary view.
 - Ask Calvin before publishing anything from the Netfabb 2027 trial.
 
 **Aggregate score:** geometric mean of (program time ÷ fork time) over every file the program read correctly, with
@@ -166,26 +168,7 @@ slower than the fork. "Code" means read in the source; "black box" means inferre
 The fork's own export is fast mostly because Standard mode writes each shared mesh once (the 24.8 M build exports
 in 3.6 s to a 14.8 MB file) and formats vertex and triangle blocks with numpy instead of per-element strings.
 
-## 5. A hand benchmark from earlier, squared with these
-
-Calvin's earlier hand-timed test on one 16 MB sample file: Houdini `hdk_read3mf` 2.8 s, the old Read3mf never
-finished, Netfabb 2021 6.1 s, 3D Builder 5.8 s, 3D Viewer 5.8 s, the Blender add-on (upstream at the time) 8.3 s.
-The closest file in the published set is the 1.2 M build (17.2 MB): Netfabb 5.6 s, Houdini 7.6 s, 3D Builder
-10.8 s, current add-on 14.6 s, fork 2.2 s.
-
-- **Netfabb agrees** (6.1 s vs 5.6 s), so the machines are comparable.
-- **Houdini, 3D Builder and the add-on were all about twice as fast on the hand-timed file** as on the 1.2 M
-  build. That points at the file: the same megabytes can be very different work (section 2: a soup file takes
-  twice as long as a welded one; 86 separate objects with per-face colors cost more than a few big plain ones).
-  The 1.2 M build is 86 objects in 86 component wrappers with per-face colors; Houdini adds a color and two
-  attributes to every primitive.
-- **Houdini relative to Netfabb:** 2.2× faster on the hand-timed file, 0.7× to 1.1× of Netfabb on the five builds.
-  Possible reasons, untested: the file's structure (above), a different Read3mf build, or the harness (Read button
-  plus a forced cook, see section 3).
-- **3D Viewer** couldn't be installed on the VM (no Store package), so it isn't in the charts.
-- To settle it: run the hand-timed file through the same harness, and time Houdini with Only Geometry on.
-
-## 6. How much of the 3MF specification each program handles
+## 5. How much of the 3MF specification each program handles
 
 "Yes" = read and shown/kept; "kept" = carried through import and export but not shown; "ignored" = read past
 with a warning; "refused" = file not opened. Sources: **v** verified on test files (this page,
