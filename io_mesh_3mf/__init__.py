@@ -361,7 +361,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         default="PART",
     )
     default_join_components: bpy.props.BoolProperty(
-        name="Join Components",
+        name="Merge Components",
         description="Import a part made of several components as one object",
         default=False,
     )
@@ -669,22 +669,28 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
 
     def _draw_import(self, layout):
         """Mirror the layout of ``Import3MF.draw()``."""
-        layout.prop(self, "default_scene_unit")
-        layout.prop(self, "default_import_global_scale", text="Scale Multiplier")
-        layout.prop(self, "scale_one_millimeters")
-        layout.separator()
+        unit_box = layout.box()
+        unit_box.label(text="Unit Scale:", icon="EMPTY_ARROWS")
+        unit_box.prop(self, "default_scene_unit")
+        unit_box.prop(self, "default_import_global_scale", text="Scale Multiplier")
+        unit_box.prop(self, "scale_one_millimeters")
 
+        layout.separator()
+        material_box = layout.box()
+        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.prop(self, "default_import_materials", text="Material Mode")
+        material_box.prop(self, "default_reuse_materials")
+        material_box.prop(self, "default_reuse_images")
+
+        layout.separator()
         box = layout.box()
-        box.label(text="Import Options:", icon="IMPORT")
-        box.prop(self, "default_import_materials", text="Material Mode")
-        box.prop(self, "default_reuse_materials")
-        box.prop(self, "default_collection_mode")
-        box.prop(self, "default_reuse_images")
+        box.label(text="Components:", icon="OUTLINER_COLLECTION")
         box.prop(self, "default_object_names")
         box.prop(self, "default_join_components")
         row = box.row()
         row.active = not self.default_join_components
         row.prop(self, "default_group_components")
+        box.prop(self, "default_collection_mode")
         box.prop(self, "default_link_identical_meshes")
 
         layout.separator()
@@ -693,7 +699,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         placement_box.prop(self, "default_import_location", text="Location")
         if self.default_import_location == "GRID":
             placement_box.prop(self, "default_grid_spacing")
-        placement_box.prop(self, "default_origin_to_geometry")
+        placement_box.prop(self, "default_origin_to_geometry", text="Origin")
 
         layout.separator()
         smooth_box = layout.box()

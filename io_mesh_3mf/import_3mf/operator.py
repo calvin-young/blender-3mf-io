@@ -185,7 +185,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         default="PART",
     )
     join_components: bpy.props.BoolProperty(
-        name="Join Components",
+        name="Merge Components",
         description="Import a part made of several components as one object, "
                     "instead of a parent with a child object per component",
         default=False,
@@ -193,7 +193,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
     group_components: bpy.props.BoolProperty(
         name="Group Components",
         description="Put the objects of a part made of several components in a collection of their own, "
-                    "named after the part. Not used with Join Components",
+                    "named after the part. Not used with Merge Components",
         default=True,
     )
     link_identical_meshes: bpy.props.BoolProperty(
@@ -308,25 +308,31 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             info_box = layout.box()
             info_box.label(text=f"Importing {file_count} files", icon="FILE_FOLDER")
 
-        layout.prop(self, "scene_unit")
-        layout.prop(self, "global_scale")
+        unit_box = layout.box()
+        unit_box.label(text="Unit Scale:", icon="EMPTY_ARROWS")
+        unit_box.prop(self, "scene_unit")
+        unit_box.prop(self, "global_scale")
         if file_count == 1:
-            self._draw_size(layout, context)
-        layout.separator()
+            self._draw_size(unit_box, context)
 
+        layout.separator()
+        material_box = layout.box()
+        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.prop(self, "import_materials")
+        material_box.prop(self, "reuse_materials")
+        material_box.prop(self, "reuse_images")
+
+        layout.separator()
         box = layout.box()
-        box.label(text="Import Options:", icon="IMPORT")
-        box.prop(self, "import_materials")
-        box.prop(self, "reuse_materials")
-        box.prop(self, "collection_mode")
-        if self.collection_mode == "EXISTING":
-            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
-        box.prop(self, "reuse_images")
+        box.label(text="Components:", icon="OUTLINER_COLLECTION")
         box.prop(self, "object_names")
         box.prop(self, "join_components")
         row = box.row()
         row.active = not self.join_components
         row.prop(self, "group_components")
+        box.prop(self, "collection_mode")
+        if self.collection_mode == "EXISTING":
+            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
         box.prop(self, "link_identical_meshes")
 
         layout.separator()
@@ -335,7 +341,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         placement_box.prop(self, "import_location")
         if self.import_location == "GRID":
             placement_box.prop(self, "grid_spacing")
-        placement_box.prop(self, "origin_to_geometry")
+        placement_box.prop(self, "origin_to_geometry", text="Origin")  # The full name doesn't fit the dialog.
 
         layout.separator()
         smooth_box = layout.box()

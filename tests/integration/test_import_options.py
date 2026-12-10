@@ -366,5 +366,66 @@ class ImportCollectionTests(Blender3mfTestCase):
         self.assertEqual(self._collections_of_objects(), {active.name})
 
 
+class _RecordingLayout:
+    """Stands in for a UILayout and records which boxes hold which properties."""
+
+    def __init__(self, record, items=None):
+        self.record, self.items = record, items
+        self.active = True
+        self.alert = False
+
+    def box(self):
+        return _RecordingLayout(self.record, items=[])
+
+    def row(self):
+        return _RecordingLayout(self.record, items=self.items)
+
+    def separator(self):
+        pass
+
+    def label(self, text="", icon="NONE"):
+        if self.items is not None and not self.items:
+            self.items.append(text)
+            self.record.append(self.items)
+
+    def prop(self, data, name, **kwargs):
+        if self.items is not None:
+            self.items.append(name)
+
+    prop_search = prop
+
+
+class ImportDialogLayoutTests(unittest.TestCase):
+    """The import dialog groups its options by what they act on."""
+
+    def test_groups(self):
+        from io_mesh_3mf.import_3mf.operator import Import3MF
+        record = []
+        fake = type("Dialog", (), {})()
+        for name in Import3MF.__annotations__:
+            setattr(fake, name, getattr(Import3MF, name, None))
+        fake.layout = _RecordingLayout(record)
+        fake.files = []
+        fake.filepath = ""
+        fake.import_materials = "MATERIALS"
+        fake.join_components = False
+        fake.collection_mode = "ACTIVE"
+        fake.import_location = "KEEP"
+        fake.shading = "KEEP"
+        fake._draw_size = lambda layout, context: None
+        Import3MF.draw(fake, bpy.context)
+        groups = {box[0]: box[1:] for box in record}
+        self.assertEqual(groups["Unit Scale:"], ["scene_unit", "global_scale"])
+        self.assertEqual(groups["Materials:"], ["import_materials", "reuse_materials", "reuse_images"])
+        self.assertEqual(groups["Components:"], ["object_names", "join_components", "group_components",
+                                                 "collection_mode", "link_identical_meshes"])
+
+    def test_merge_components_keeps_its_property_name(self):
+        """Renamed in the interface only, so saved presets and scripts keep working."""
+        from io_mesh_3mf.import_3mf.operator import Import3MF
+        prop = Import3MF.__annotations__["join_components"]
+        self.assertEqual(prop.keywords["name"], "Merge Components")
+
+
 if __name__ == "__main__":
     unittest.main()

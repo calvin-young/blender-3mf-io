@@ -119,7 +119,7 @@ def build_items(
 def _name_part(
     ctx: "ImportContext", resource_object: ResourceObject, created: list, total_items: int
 ) -> None:
-    """Apply the Join Components, Group Components and Object Names options to one build item's objects.
+    """Apply the Merge Components, Group Components and Object Names options to one build item's objects.
 
     :param created: The top-level objects the build item created.
     """

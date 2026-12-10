@@ -52,7 +52,7 @@ Three small synthetic files with the same two cubes, each written a different wa
 | Reader | Components in one build item | One mesh with two shells | Two build items |
 |---|---|---|---|
 | This add-on (default) | 2 objects | 1 object | 2 objects |
-| This add-on (Join Components) | 1 object | 1 object | 2 objects |
+| This add-on (Merge Components) | 1 object | 1 object | 2 objects |
 | HP SmartStream 3D Build Manager 2.0 | 1 part | 1 part | 2 parts |
 | MiniMagics 23.5 | 1 part | 1 part | 2 parts |
 | Netfabb 2021.1 (defaults: Split 3MF Build Items and Use Components as Groups on) | 1 group of 2 parts | 1 part with 2 shells | 2 parts |
