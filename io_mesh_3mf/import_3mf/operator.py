@@ -323,33 +323,33 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             self._draw_size(unit_box, context)
 
         layout.separator()
-        material_box = layout.box()
-        material_box.label(text="Materials:", icon="MATERIAL")
-        material_box.prop(self, "import_materials")
-        material_box.prop(self, "reuse_materials")
-        material_box.prop(self, "reuse_images")
-
-        layout.separator()
-        box = layout.box()
-        box.label(text="Components:", icon="OUTLINER_COLLECTION")
-        box.prop(self, "object_names")
-        box.prop(self, "join_components")
-        row = box.row()
-        row.active = not self.join_components
-        row.prop(self, "group_components")
-        box.prop(self, "collection_mode")
-        if self.collection_mode == "EXISTING":
-            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
-        box.prop(self, "link_identical_meshes")
-        box.prop(self, "reuse_existing_meshes")
-
-        layout.separator()
         placement_box = layout.box()
         placement_box.label(text="Placement:", icon="OBJECT_ORIGIN")
         placement_box.prop(self, "import_location")
         if self.import_location == "GRID":
             placement_box.prop(self, "grid_spacing")
         placement_box.prop(self, "origin_to_geometry", text="Origin")  # The full name doesn't fit the dialog.
+
+        layout.separator()
+        box = layout.box()
+        box.label(text="Components:", icon="OUTLINER_COLLECTION")
+        box.prop(self, "collection_mode")
+        if self.collection_mode == "EXISTING":
+            box.prop_search(self, "collection_name", bpy.data, "collections", text="")
+        box.prop(self, "object_names")
+        box.prop(self, "join_components")
+        row = box.row()
+        row.active = not self.join_components
+        row.prop(self, "group_components")
+        box.prop(self, "link_identical_meshes")
+        box.prop(self, "reuse_existing_meshes")
+
+        layout.separator()
+        material_box = layout.box()
+        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.prop(self, "import_materials")
+        material_box.prop(self, "reuse_materials")
+        material_box.prop(self, "reuse_images")
 
         layout.separator()
         smooth_box = layout.box()

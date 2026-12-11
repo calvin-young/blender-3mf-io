@@ -415,11 +415,13 @@ class ImportDialogLayoutTests(unittest.TestCase):
         fake._draw_size = lambda layout, context: None
         Import3MF.draw(fake, bpy.context)
         groups = {box[0]: box[1:] for box in record}
+        self.assertEqual([box[0] for box in record],
+                         ["Unit Scale:", "Placement:", "Components:", "Materials:", "Normals:"])
         self.assertEqual(groups["Unit Scale:"], ["scene_unit", "global_scale"])
-        self.assertEqual(groups["Materials:"], ["import_materials", "reuse_materials", "reuse_images"])
-        self.assertEqual(groups["Components:"], ["object_names", "join_components", "group_components",
-                                                 "collection_mode", "link_identical_meshes",
+        self.assertEqual(groups["Components:"], ["collection_mode", "object_names", "join_components",
+                                                 "group_components", "link_identical_meshes",
                                                  "reuse_existing_meshes"])
+        self.assertEqual(groups["Materials:"], ["import_materials", "reuse_materials", "reuse_images"])
 
     def test_merge_components_keeps_its_property_name(self):
         """Renamed in the interface only, so saved presets and scripts keep working."""

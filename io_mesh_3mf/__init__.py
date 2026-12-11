@@ -681,31 +681,31 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         unit_box.prop(self, "scale_one_millimeters")
 
         layout.separator()
-        material_box = layout.box()
-        material_box.label(text="Materials:", icon="MATERIAL")
-        material_box.prop(self, "default_import_materials", text="Material Mode")
-        material_box.prop(self, "default_reuse_materials")
-        material_box.prop(self, "default_reuse_images")
-
-        layout.separator()
-        box = layout.box()
-        box.label(text="Components:", icon="OUTLINER_COLLECTION")
-        box.prop(self, "default_object_names")
-        box.prop(self, "default_join_components")
-        row = box.row()
-        row.active = not self.default_join_components
-        row.prop(self, "default_group_components")
-        box.prop(self, "default_collection_mode")
-        box.prop(self, "default_link_identical_meshes")
-        box.prop(self, "default_reuse_existing_meshes")
-
-        layout.separator()
         placement_box = layout.box()
         placement_box.label(text="Placement:", icon="OBJECT_ORIGIN")
         placement_box.prop(self, "default_import_location", text="Location")
         if self.default_import_location == "GRID":
             placement_box.prop(self, "default_grid_spacing")
         placement_box.prop(self, "default_origin_to_geometry", text="Origin")
+
+        layout.separator()
+        box = layout.box()
+        box.label(text="Components:", icon="OUTLINER_COLLECTION")
+        box.prop(self, "default_collection_mode")
+        box.prop(self, "default_object_names")
+        box.prop(self, "default_join_components")
+        row = box.row()
+        row.active = not self.default_join_components
+        row.prop(self, "default_group_components")
+        box.prop(self, "default_link_identical_meshes")
+        box.prop(self, "default_reuse_existing_meshes")
+
+        layout.separator()
+        material_box = layout.box()
+        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.prop(self, "default_import_materials", text="Material Mode")
+        material_box.prop(self, "default_reuse_materials")
+        material_box.prop(self, "default_reuse_images")
 
         layout.separator()
         smooth_box = layout.box()
