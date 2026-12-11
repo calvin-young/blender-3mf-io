@@ -45,7 +45,7 @@ from ..common.metadata import Metadata, MetadataEntry, declare_metadata_namespac
 from ..common.annotations import Annotations
 from ..common.size import draw_size, format_length, size_problem
 from ..common.units import blender_unit_to_metre_scale, export_unit_scale, scale_one_is_millimetres, threemf_to_metre
-from .linking import link_identical_meshes
+from .linking import link_identical_meshes, reuse_existing_meshes
 from .preview import build_size, size_pending
 from .context import ImportContext, ImportOptions
 from . import archive as archive_mod
@@ -203,6 +203,13 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                     "then changes them all",
         default=True,
     )
+    reuse_existing_meshes: bpy.props.BoolProperty(
+        name="Reuse Existing Meshes",
+        description="An imported part whose mesh is identical to one already in the file (moved or turned is "
+                    "fine) uses that mesh instead of a new copy. Meshes already in the file are never changed, "
+                    "but editing one then changes both",
+        default=False,
+    )
     import_location: bpy.props.EnumProperty(
         name="Location",
         description="Where to place imported objects in the scene",
@@ -334,6 +341,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         if self.collection_mode == "EXISTING":
             box.prop_search(self, "collection_name", bpy.data, "collections", text="")
         box.prop(self, "link_identical_meshes")
+        box.prop(self, "reuse_existing_meshes")
 
         layout.separator()
         placement_box = layout.box()
@@ -380,6 +388,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                 ("join_components", "default_join_components"),
                 ("group_components", "default_group_components"),
                 ("link_identical_meshes", "default_link_identical_meshes"),
+                ("reuse_existing_meshes", "default_reuse_existing_meshes"),
                 ("import_location", "default_import_location"),
                 ("origin_to_geometry", "default_origin_to_geometry"),
                 ("scene_unit", "default_scene_unit"),
@@ -523,6 +532,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
     def _execute_inner(self, context: bpy.types.Context) -> Set[str]:
         """Core import logic — separated for clean progress begin/end."""
+        existing_meshes = list(bpy.data.meshes) if self.reuse_existing_meshes else []
         # Build ImportContext from operator properties.
         options = ImportOptions(
             global_scale=self.global_scale,
@@ -657,12 +667,15 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
         linked = shared = 0
         if self.link_identical_meshes:
             linked, shared = link_identical_meshes(ctx.imported_objects)
+        reused = reuse_existing_meshes(ctx.imported_objects, existing_meshes) if existing_meshes else 0
 
         debug(f"Imported {ctx.num_loaded} objects from 3MF files.")
         self.safe_report({"INFO"}, f"Imported {ctx.num_loaded} objects from 3MF files")
         self._report_size(context, ctx)
         if linked:
             self._report_linked(linked, shared)
+        if reused:
+            self.safe_report({"INFO"}, f"{reused} imported parts use meshes already in the file")
 
         # Show paint popup if needed.
         self._show_paint_popup(ctx)

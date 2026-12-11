@@ -20,6 +20,10 @@ attributes (materials, UVs, colors) and vertices that one rigid motion
 (rotation and translation, no mirroring or scaling) maps onto each other
 within a tiny tolerance. The copy then gets the first mesh and that motion
 on its object, so it stays exactly where it was.
+
+Reuse Existing Meshes does the same against meshes that were in the file
+before the import: an imported object whose mesh matches one of them gets
+that mesh instead. Meshes that were already there are never changed.
 """
 
 from typing import Dict, List, Tuple
@@ -28,11 +32,14 @@ import bpy
 import mathutils
 import numpy as np
 
-__all__ = ["link_identical_meshes"]
+__all__ = ["link_identical_meshes", "reuse_existing_meshes"]
 
 # Largest allowed vertex mismatch, relative to the part's size: files store
 # about 9 significant digits, so real copies differ by far less than this.
 RELATIVE_TOLERANCE = 1e-5
+# Reuse Existing Meshes compares with meshes from anywhere, such as a file written with 4 decimals:
+# never ask for a closer match than this (in Blender units; 0.1 µm at 1 unit = 1 mm).
+ABSOLUTE_TOLERANCE = 1e-4
 
 
 def _vertices(mesh: bpy.types.Mesh) -> np.ndarray:
@@ -150,3 +157,73 @@ def link_identical_meshes(objects: List[bpy.types.Object]) -> Tuple[int, int]:
             linked += 1
             shared.add(original.data.name)
     return linked, len(shared)
+
+
+def _signature(mesh: bpy.types.Mesh):
+    """Vertices, corner indices and size (centre to farthest vertex) of a mesh."""
+    vertices = _vertices(mesh)
+    size = float(np.linalg.norm(vertices - vertices.mean(axis=0), axis=1).max()) if len(vertices) else 0.0
+    return vertices, _corners(mesh), size
+
+
+def _counts(mesh: bpy.types.Mesh) -> Tuple[int, int, int]:
+    return len(mesh.vertices), len(mesh.polygons), len(mesh.loops)
+
+
+def reuse_existing_meshes(objects: List[bpy.types.Object], existing: List[bpy.types.Mesh]) -> int:
+    """Give imported *objects* an identical mesh from *existing* (meshes in the file before the import).
+
+    The checks run cheapest first: vertex, face and corner counts, then the corner indices
+    and the size, then materials and attributes, and only then the vertex positions, which
+    may be moved or turned but must agree within RELATIVE_TOLERANCE of the part's size, or
+    ABSOLUTE_TOLERANCE if larger (looser than a 3MF file's rounding, far tighter than any real change).
+    The existing meshes are never changed; an imported mesh left unused is removed.
+
+    :return: The number of objects that now use an existing mesh.
+    """
+    by_counts: Dict[Tuple[int, int, int], List[bpy.types.Mesh]] = {}
+    for mesh in existing:
+        if mesh.library is None and mesh.shape_keys is None and len(mesh.vertices):
+            by_counts.setdefault(_counts(mesh), []).append(mesh)
+    if not by_counts:
+        return 0
+    signatures = {}  # Existing mesh name: signature, read only when a candidate needs it.
+    replaced = {}  # Imported mesh name: (existing mesh, motion), so linked copies are checked once.
+    reused = 0
+    for obj in objects:
+        if obj.type != "MESH" or obj.data.shape_keys is not None:
+            continue
+        mesh = obj.data
+        if mesh.name not in replaced:
+            replaced[mesh.name] = None
+            candidates = by_counts.get(_counts(mesh))
+            if candidates:
+                vertices, corners, size = _signature(mesh)
+                for candidate in candidates:
+                    if candidate.name not in signatures:
+                        signatures[candidate.name] = _signature(candidate)
+                    their_vertices, their_corners, their_size = signatures[candidate.name]
+                    if abs(size - their_size) > 1e-3 * size or not np.array_equal(corners, their_corners):
+                        continue
+                    if not _attributes_equal(candidate, mesh):
+                        continue
+                    rotation, translation, error = _rigid_fit(their_vertices, vertices)
+                    if error <= max(RELATIVE_TOLERANCE * size, ABSOLUTE_TOLERANCE):
+                        motion = mathutils.Matrix.Identity(4)
+                        for row in range(3):
+                            for column in range(3):
+                                motion[row][column] = rotation[row][column]
+                            motion[row][3] = translation[row]
+                        replaced[mesh.name] = (candidate, motion)
+                        break
+        match = replaced[mesh.name]
+        if match is None:
+            continue
+        candidate, motion = match
+        world = obj.matrix_world.copy()
+        obj.data = candidate
+        obj.matrix_world = world @ motion
+        if mesh.users == 0:
+            bpy.data.meshes.remove(mesh)
+        reused += 1
+    return reused

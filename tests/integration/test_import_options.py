@@ -418,13 +418,80 @@ class ImportDialogLayoutTests(unittest.TestCase):
         self.assertEqual(groups["Unit Scale:"], ["scene_unit", "global_scale"])
         self.assertEqual(groups["Materials:"], ["import_materials", "reuse_materials", "reuse_images"])
         self.assertEqual(groups["Components:"], ["object_names", "join_components", "group_components",
-                                                 "collection_mode", "link_identical_meshes"])
+                                                 "collection_mode", "link_identical_meshes",
+                                                 "reuse_existing_meshes"])
 
     def test_merge_components_keeps_its_property_name(self):
         """Renamed in the interface only, so saved presets and scripts keep working."""
         from io_mesh_3mf.import_3mf.operator import Import3MF
         prop = Import3MF.__annotations__["join_components"]
         self.assertEqual(prop.keywords["name"], "Merge Components")
+
+
+class ReuseExistingMeshesTests(Blender3mfTestCase):
+    """Reuse Existing Meshes gives an imported part a mesh already in the file when it's the same part."""
+
+    def _export_part(self):
+        bpy.ops.mesh.primitive_monkey_add(location=(10, 20, 0))
+        bpy.ops.export_mesh.threemf(filepath=str(self.temp_file))
+        self.clean_scene()
+
+    def _world_vertices(self, obj):
+        return [obj.matrix_world @ v.co for v in obj.data.vertices]
+
+    def assertSamePlace(self, a, b):
+        self.assertEqual(len(a), len(b))
+        self.assertLess(max((p - q).length for p, q in zip(a, b)), 1e-4)
+
+    def test_second_import_reuses_the_first_mesh(self):
+        self._export_part()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        first = bpy.data.objects[0]
+        before = [v.co.copy() for v in first.data.vertices]
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), reuse_existing_meshes=True)
+        second = [o for o in bpy.data.objects if o != first][0]
+        self.assertIs(second.data, first.data)
+        self.assertEqual(len(bpy.data.meshes), 1)
+        self.assertEqual([v.co for v in first.data.vertices], before, "The existing mesh is unchanged")
+        self.assertSamePlace(self._world_vertices(second), self._world_vertices(first))
+
+    def test_off_by_default(self):
+        self._export_part()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        self.assertEqual(len(bpy.data.meshes), 2)
+
+    def test_moved_and_turned_mesh_still_matches(self):
+        self._export_part()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        first = bpy.data.objects[0]
+        expected = self._world_vertices(first)
+        # The same part, with its vertices moved and turned inside the mesh (its object compensates).
+        motion = mathutils.Matrix.Translation((5, -3, 2)) @ mathutils.Matrix.Rotation(0.7, 4, "Z")
+        first.data.transform(motion)
+        first.matrix_world = first.matrix_world @ motion.inverted()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), reuse_existing_meshes=True)
+        second = [o for o in bpy.data.objects if o != first][0]
+        self.assertIs(second.data, first.data)
+        self.assertSamePlace(self._world_vertices(second), expected)  # Where the file put it.
+
+    def test_coordinates_rounded_to_four_decimals_still_match(self):
+        """Another program may have written the same part with fewer digits."""
+        self._export_part()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        first = bpy.data.objects[0]
+        for vertex in first.data.vertices:
+            vertex.co = [round(c, 4) for c in vertex.co]
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), reuse_existing_meshes=True)
+        self.assertEqual(len(bpy.data.meshes), 1)
+
+    def test_a_changed_part_is_not_reused(self):
+        self._export_part()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file))
+        first = bpy.data.objects[0]
+        first.data.vertices[0].co.z += 0.05  # 0.05 mm on a 2 mm part.
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), reuse_existing_meshes=True)
+        self.assertEqual(len(bpy.data.meshes), 2)
 
 
 if __name__ == "__main__":
