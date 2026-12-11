@@ -375,6 +375,11 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         description="Copies of the same part, stored as separate meshes in the file, share one mesh after import",
         default=True,
     )
+    default_reuse_existing_meshes: bpy.props.BoolProperty(
+        name="Reuse Existing Meshes",
+        description="An imported part identical to a mesh already in the file uses that mesh",
+        default=False,
+    )
     default_import_location: bpy.props.EnumProperty(
         name="Import Location",
         description="Default location for imported objects",
@@ -692,6 +697,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         row.prop(self, "default_group_components")
         box.prop(self, "default_collection_mode")
         box.prop(self, "default_link_identical_meshes")
+        box.prop(self, "default_reuse_existing_meshes")
 
         layout.separator()
         placement_box = layout.box()
