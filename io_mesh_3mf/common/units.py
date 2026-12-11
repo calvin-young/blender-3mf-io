@@ -16,6 +16,7 @@ Unit conversions between Blender's units and 3MF's units.
 from typing import Dict
 
 import bpy.types  # For type hints in unit_scale functions
+import mathutils
 
 from .constants import MODEL_DEFAULT_UNIT
 
@@ -25,6 +26,7 @@ __all__ = [
     "blender_unit_to_metre_scale",
     "import_unit_scale",
     "export_unit_scale",
+    "scale_transform_translation",
 ]
 
 blender_to_metre: Dict[str, float] = {
@@ -87,6 +89,15 @@ def blender_unit_to_metre_scale(context: bpy.types.Context) -> float:
         elif abs(units.scale_length - 1.0) < 1e-6:
             blender_unit_to_metre = 0.001
     return blender_unit_to_metre
+
+
+def scale_transform_translation(
+    transformation: mathutils.Matrix, scale: float
+) -> mathutils.Matrix:
+    """Convert a transform's translation units without changing rotation or scale."""
+    result = transformation.copy()
+    result.translation *= scale
+    return result
 
 
 def import_unit_scale(

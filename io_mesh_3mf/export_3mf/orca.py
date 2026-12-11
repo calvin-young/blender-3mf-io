@@ -51,6 +51,7 @@ from ..common.extensions import PRODUCTION_EXTENSION, ORCA_EXTENSION
 from ..common.logging import debug, timing_debug, warn, error
 from ..common.version import application_name
 from ..common.xml import format_transformation
+from ..common.units import scale_transform_translation
 
 from .geometry import _raw_geometry_cache, format_triangles_xml, format_vertices_xml
 from .materials import (
@@ -314,13 +315,14 @@ class OrcaExporter(BaseExporter):
                 safe_name = "object"
             object_path = f"/3D/Objects/{safe_name}_{object_counter}.model"
 
-            # Get transformation
-            transformation = blender_object.matrix_world.copy()
-            transformation = mathutils.Matrix.Scale(global_scale, 4) @ transformation
+            # Unit conversion is baked into vertices; only translation changes units.
+            transformation = scale_transform_translation(
+                blender_object.matrix_world, global_scale
+            )
 
             # Write the individual object model file
             self.write_object_model(
-                archive, blender_object, object_path, mesh_id, mesh_uuid,
+                archive, blender_object, object_path, mesh_id, mesh_uuid, global_scale,
                 idx, total_mesh_objects,
             )
 
@@ -393,7 +395,7 @@ class OrcaExporter(BaseExporter):
                 od["transformation"][2][3] += cz
             debug(f"Applied centering offset ({cx:.2f}, {cy:.2f}, {cz:.2f}) mm")
 
-        # Apply bed center offset to transformations (built-in template only)
+        # Apply bed placement offset (printable_area + best_object_pos)
         bed_offset_x, bed_offset_y = self._get_bed_center_offset()
 
         if groups:
@@ -437,10 +439,11 @@ class OrcaExporter(BaseExporter):
         object_path: str,
         mesh_id: int,
         mesh_uuid: str,
+        global_scale: float,
         obj_index: int = 0,
         total_objects: int = 1,
     ) -> None:
-        """Write an individual object model file for Orca Slicer."""
+        """Write an Orca object model with local vertices converted to millimeters."""
         ctx = self.ctx
 
         root = xml.etree.ElementTree.Element(
@@ -531,6 +534,7 @@ class OrcaExporter(BaseExporter):
         co_flat = np.empty(n_verts * 3, dtype=np.float64)
         mesh.vertices.foreach_get("co", co_flat)
         co = co_flat.reshape(n_verts, 3)
+        co *= global_scale
         _t_vert1 = time.perf_counter()
         timing_debug(f"orca write_vertices foreach_get ({n_verts} verts)", (_t_vert1 - _t_vert0) * 1000)
         _raw_geometry_cache.setdefault(id(mesh_elem), {})["vertices"] = format_vertices_xml(co, decimals)
@@ -1005,7 +1009,7 @@ class OrcaExporter(BaseExporter):
 
         try:
             # Write project_settings.config from template with updated colors
-            project_settings = self.generate_project_settings()
+            project_settings = self._get_project_settings()
             with archive.open("Metadata/project_settings.config", "w") as f:
                 f.write(json.dumps(project_settings, indent=4).encode("utf-8"))
             debug("Wrote project_settings.config")
@@ -1024,32 +1028,40 @@ class OrcaExporter(BaseExporter):
             ctx.safe_report({"ERROR"}, f"Failed to write Orca metadata: {e}")
             raise
 
-    # Built-in template bed center (Bambu Lab A1: 256x256 mm, origin bottom-left)
-    _BED_CENTER_X = 128.0
-    _BED_CENTER_Y = 128.0
-
     def _get_bed_center_offset(self) -> tuple:
-        """Return bed center offset for the built-in project template.
+        """Return the XY point (mm) where the centered export should be placed.
 
-        The built-in template (Bambu Lab A1) uses a bottom-left origin.
-        Custom templates and stashed configs get no offset — the caller
-        handles positioning.
-
-        :return: ``(offset_x, offset_y)`` in millimeters.
+        Derived from the effective ``project_settings.config`` that will be
+        written: ``printable_area`` bounding box plus the ``best_object_pos``
+        fraction (default 0.5,0.5).  Explicit ``project_template`` callers
+        keep the old behaviour (no offset; the caller positions objects).
+        Falls back to ``(0, 0)`` with a warning if the bed is unknown.
         """
         if self.ctx.project_template_path:
             return (0.0, 0.0)
-        if get_stashed_config("Metadata/project_settings.config") is not None:
+        settings = self._get_project_settings()
+        try:
+            pts = [tuple(float(v) for v in p.split("x")) for p in settings["printable_area"]]
+            if len(pts) < 3:
+                raise ValueError("printable_area needs at least 3 points")
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            warn(f"Cannot determine bed from printable_area ({e}); not offsetting objects.")
             return (0.0, 0.0)
-        if (
-            self.ctx.options.slicer_profile != "NONE"
-            and get_profile_config(
-                self.ctx.options.slicer_profile,
-                "Metadata/project_settings.config",
-            ) is not None
-        ):
-            return (0.0, 0.0)
-        return (self._BED_CENTER_X, self._BED_CENTER_Y)
+        try:
+            fx, fy = (float(v) for v in str(settings.get("best_object_pos", "0.5,0.5")).split(","))
+        except ValueError:
+            fx, fy = 0.5, 0.5
+        target = (min(xs) + fx * (max(xs) - min(xs)), min(ys) + fy * (max(ys) - min(ys)))
+        debug(f"Bed placement target {target} (best_object_pos={fx},{fy})")
+        return target
+
+    def _get_project_settings(self) -> dict:
+        """Generate project_settings once so placement and the written file agree."""
+        if getattr(self, "_project_settings", None) is None:
+            self._project_settings = self.generate_project_settings()
+        return self._project_settings
 
     def _get_dominant_color(self, blender_object: bpy.types.Object) -> Optional[str]:
         """Return the hex colour string of the most-common face material on *blender_object*.
