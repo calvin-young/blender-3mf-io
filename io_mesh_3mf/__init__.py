@@ -157,6 +157,11 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         ],
         default="PART_FILE",
     )
+    default_center_part: bpy.props.BoolProperty(
+        name="Center Part Files",
+        description="Center a part file's part on the origin, with its lowest point at Z=0",
+        default=True,
+    )
     default_printer_type: bpy.props.EnumProperty(
         name="Printer",
         description="The kind of printer, or the slicer, the file goes to",
@@ -617,6 +622,8 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
         if self.default_export_as == "PRINT_FILE":
             col.prop(self, "default_printer_type")
             col.prop(self, "default_print_parts")
+        elif self.default_export_as == "PART_FILE":
+            col.prop(self, "default_center_part", text="Center")
         if self.default_export_as != "CUSTOM":
             tip = layout.column(align=True)
             tip.scale_y = 0.7
@@ -675,14 +682,14 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
     def _draw_import(self, layout):
         """Mirror the layout of ``Import3MF.draw()``."""
         unit_box = layout.box()
-        unit_box.label(text="Unit Scale:", icon="EMPTY_ARROWS")
+        unit_box.label(text="Unit Scale", icon="EMPTY_ARROWS")
         unit_box.prop(self, "default_scene_unit")
         unit_box.prop(self, "default_import_global_scale", text="Scale Multiplier")
         unit_box.prop(self, "scale_one_millimeters")
 
         layout.separator()
         placement_box = layout.box()
-        placement_box.label(text="Placement:", icon="OBJECT_ORIGIN")
+        placement_box.label(text="Placement", icon="OBJECT_ORIGIN")
         placement_box.prop(self, "default_import_location", text="Location")
         if self.default_import_location == "GRID":
             placement_box.prop(self, "default_grid_spacing")
@@ -690,7 +697,7 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
 
         layout.separator()
         box = layout.box()
-        box.label(text="Components:", icon="OUTLINER_COLLECTION")
+        box.label(text="Components", icon="OUTLINER_COLLECTION")
         box.prop(self, "default_collection_mode")
         box.prop(self, "default_object_names")
         box.prop(self, "default_join_components")
@@ -702,14 +709,16 @@ class ThreeMFPreferences(bpy.types.AddonPreferences):
 
         layout.separator()
         material_box = layout.box()
-        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.label(text="Materials", icon="MATERIAL")
         material_box.prop(self, "default_import_materials", text="Material Mode")
-        material_box.prop(self, "default_reuse_materials")
-        material_box.prop(self, "default_reuse_images")
+        sub = material_box.column()
+        sub.active = self.default_import_materials != "NONE"
+        sub.prop(self, "default_reuse_materials")
+        sub.prop(self, "default_reuse_images")
 
         layout.separator()
         smooth_box = layout.box()
-        smooth_box.label(text="Normals:", icon="MOD_SMOOTH")
+        smooth_box.label(text="Normals", icon="MOD_SMOOTH")
         smooth_box.prop(self, "default_shading")
         if self.default_shading == "AUTO":
             smooth_box.prop(self, "default_auto_smooth_angle")

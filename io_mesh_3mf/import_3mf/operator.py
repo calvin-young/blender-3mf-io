@@ -316,7 +316,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
             info_box.label(text=f"Importing {file_count} files", icon="FILE_FOLDER")
 
         unit_box = layout.box()
-        unit_box.label(text="Unit Scale:", icon="EMPTY_ARROWS")
+        unit_box.label(text="Unit Scale", icon="EMPTY_ARROWS")
         unit_box.prop(self, "scene_unit")
         unit_box.prop(self, "global_scale")
         if file_count == 1:
@@ -324,7 +324,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
         layout.separator()
         placement_box = layout.box()
-        placement_box.label(text="Placement:", icon="OBJECT_ORIGIN")
+        placement_box.label(text="Placement", icon="OBJECT_ORIGIN")
         placement_box.prop(self, "import_location")
         if self.import_location == "GRID":
             placement_box.prop(self, "grid_spacing")
@@ -332,7 +332,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
         layout.separator()
         box = layout.box()
-        box.label(text="Components:", icon="OUTLINER_COLLECTION")
+        box.label(text="Components", icon="OUTLINER_COLLECTION")
         box.prop(self, "collection_mode")
         if self.collection_mode == "EXISTING":
             box.prop_search(self, "collection_name", bpy.data, "collections", text="")
@@ -346,14 +346,16 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
         layout.separator()
         material_box = layout.box()
-        material_box.label(text="Materials:", icon="MATERIAL")
+        material_box.label(text="Materials", icon="MATERIAL")
         material_box.prop(self, "import_materials")
-        material_box.prop(self, "reuse_materials")
-        material_box.prop(self, "reuse_images")
+        sub = material_box.column()
+        sub.active = self.import_materials != "NONE"  # Nothing to reuse when importing geometry only.
+        sub.prop(self, "reuse_materials")
+        sub.prop(self, "reuse_images")
 
         layout.separator()
         smooth_box = layout.box()
-        smooth_box.label(text="Normals:", icon="MOD_SMOOTH")
+        smooth_box.label(text="Normals", icon="MOD_SMOOTH")
         smooth_box.prop(self, "shading")
         if self.shading == "AUTO":
             smooth_box.prop(self, "auto_smooth_angle")

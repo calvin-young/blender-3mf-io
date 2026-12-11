@@ -398,7 +398,9 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
     filter_glob: bpy.props.StringProperty(default="*.3mf", options={"HIDDEN"})
     export_as: bpy.props.EnumProperty(
         name="Export As",
-        description="What kind of file to write. Sets the other options to suit it",
+        description="What kind of file to write, which sets the other options to suit it. A part file holds "
+                    "one part made of components, named after the file; a print file holds every part as its "
+                    "own build item where it sits. See docs/EXPORT_AS.md in the add-on's repository",
         items=[
             ("PART_FILE", "A Part File", "A single part in its own file"),
             ("PRINT_FILE", "A Print File",
@@ -406,6 +408,12 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             ("CUSTOM", "Custom", "Choose every option yourself"),
         ],
         default="CUSTOM",
+    )
+    center_part: bpy.props.BoolProperty(
+        name="Center",
+        description="Center the part on the origin in X and Y, with its lowest point at Z=0. "
+                    "Off keeps it where it is in the scene",
+        default=True,
     )
     printer_type: bpy.props.EnumProperty(
         name="Printer",
@@ -709,6 +717,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
                 ("batch_keep_hierarchy", "default_batch_keep_hierarchy"),
                 ("part_names", "default_part_names"),
                 ("export_as", "default_export_as"),
+                ("center_part", "default_center_part"),
                 ("printer_type", "default_printer_type"),
                 ("print_parts", "default_print_parts"),
             ):
@@ -742,6 +751,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
         if self.export_as == "PRINT_FILE":
             col.prop(self, "printer_type")
             col.prop(self, "print_parts")
+        elif self.export_as == "PART_FILE":
+            col.prop(self, "center_part")
         settings = self._export_as_settings()
         if settings:
             tip = layout.column(align=True)
@@ -953,7 +964,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
     def _export_as_settings(self):
         """The options Export As sets, or None for Custom."""
         if self.export_as == "PART_FILE":
-            return EXPORT_AS_SETTINGS["PART"]
+            return {**EXPORT_AS_SETTINGS["PART"], "export_location": "CENTER" if self.center_part else "KEEP"}
         if self.export_as == "PRINT_FILE":
             return {**EXPORT_AS_SETTINGS[self.printer_type],
                     "flatten_hierarchy": self.print_parts == "MESHES"}
@@ -962,7 +973,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
     def _export_as_summary(self):
         """Two short lines saying what Export As will write."""
         if self.export_as == "PART_FILE":
-            return ("One part, named after the file.", "Colors and textures. Centered.")
+            return ("One part, named after the file.",
+                    "Colors and textures." + (" Centered." if self.center_part else " Kept in place."))
         if self.printer_type == "PBF":
             return ("Parts kept in place.", "Colors and textures.")
         return ("Parts centered on the bed.", "Colors become filaments.")

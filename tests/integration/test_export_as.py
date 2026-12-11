@@ -30,6 +30,30 @@ class TestExportAs(Blender3mfTestCase):
         root = self.export(export_as="PART_FILE")
         self.assertEqual(len(root.findall(f"{NS}build/{NS}item")), 1)
 
+    def _reimported_bounds(self):
+        import mathutils
+        self.clean_scene()
+        bpy.ops.import_mesh.threemf(filepath=str(self.temp_file), import_location="KEEP")
+        points = [obj.matrix_world @ mathutils.Vector(c) for obj in bpy.data.objects if obj.type == "MESH"
+                  for c in obj.bound_box]
+        low = [min(p[i] for p in points) for i in range(3)]
+        high = [max(p[i] for p in points) for i in range(3)]
+        return low, high
+
+    def test_part_file_centering_is_optional(self):
+        self.add_cubes()
+        self.export(export_as="PART_FILE")
+        low, high = self._reimported_bounds()
+        self.assertAlmostEqual((low[0] + high[0]) / 2, 0, places=3)
+        self.assertAlmostEqual(low[2], 0, places=3)
+
+        self.clean_scene()
+        self.add_cubes()
+        self.export(export_as="PART_FILE", center_part=False)
+        low, high = self._reimported_bounds()
+        self.assertAlmostEqual(low[0], 49, places=3)  # Where the cubes are in the scene.
+        self.assertAlmostEqual(low[2], 9, places=3)
+
     def test_powder_bed_keeps_parts_in_place(self):
         self.add_cubes()
         root = self.export(export_as="PRINT_FILE", printer_type="PBF")

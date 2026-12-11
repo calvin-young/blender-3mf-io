@@ -119,10 +119,12 @@ Start with **Export As**, which sets the other options for you:
 
 | Export As | What you get |
 |---|---|
-| **A Part File** (default) | All objects as one part, named after the file, with colors and textures, centered |
+| **A Part File** (default) | All objects as one part, named after the file, with colors and textures, centered (**Center**, on by default) |
 | **A Print File → PBF (MJF, SLS)** | Parts kept where they are in the scene, with colors and textures |
 | **A Print File → Orca / Bambu** or **Prusa / SuperSlicer** | Parts centered, colors as filaments for that slicer |
 | **Custom** | Every option below, to set yourself |
+
+How the two differ in detail (build items, components, placement, centering): [Part file or print file](docs/EXPORT_AS.md).
 
 For a print file, **Parts** decides what counts as one part: **One per Object** makes an object and everything
 parented to it one part (five parents with four meshes each give 5 parts), **One per Mesh** makes every mesh its
