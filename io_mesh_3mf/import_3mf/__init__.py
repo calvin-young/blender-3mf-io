@@ -29,6 +29,6 @@ Sub-packages:
     - ``slicer/`` — Slicer-specific detection, filament colors, paint codes
 """
 
-from .operator import Import3MF
+from .operator import Import3MF, THREEMF_OT_show_textures
 
-__all__ = ["Import3MF"]
+__all__ = ["Import3MF", "THREEMF_OT_show_textures"]

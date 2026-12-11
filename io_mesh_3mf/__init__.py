@@ -36,7 +36,7 @@ if _needs_reload:
     slicer_profiles = importlib.reload(slicer_profiles)
     pass  # Reloaded
 
-from .import_3mf import Import3MF
+from .import_3mf import Import3MF, THREEMF_OT_show_textures
 from .export_3mf import Export3MF, EXPORT_MT_threemf_presets, EXPORT_OT_threemf_preset
 from .paint import (
     register as register_paint,
@@ -842,6 +842,7 @@ classes = (
     THREEMF_OT_delete_slicer_profile,
     THREEMF_OT_rename_slicer_profile,
     Import3MF,
+    THREEMF_OT_show_textures,
     Export3MF,
     ThreeMF_FH_import,
 )

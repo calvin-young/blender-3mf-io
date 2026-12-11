@@ -427,5 +427,37 @@ class ImportDialogLayoutTests(unittest.TestCase):
         self.assertEqual(prop.keywords["name"], "Merge Components")
 
 
+class HiddenColorsHintTests(Blender3mfTestCase):
+    """After import, a hint when the parts have textures or colors that Solid shading hides."""
+
+    def _object_with(self, *materials):
+        bpy.ops.mesh.primitive_cube_add()
+        obj = bpy.context.object
+        for material in materials:
+            obj.data.materials.append(material)
+        return obj
+
+    def _material(self, name, color=(0.8, 0.8, 0.8, 1), image=False):
+        material = bpy.data.materials.new(name)
+        material.diffuse_color = color
+        if image:
+            material.use_nodes = True
+            node = material.node_tree.nodes.new("ShaderNodeTexImage")
+            node.image = bpy.data.images.new(name, 4, 4)
+        return material
+
+    def test_kinds(self):
+        from io_mesh_3mf.import_3mf.operator import imported_colors
+        grey = self._object_with(self._material("grey"))
+        self.assertIsNone(imported_colors([grey]))
+        colored = self._object_with(self._material("red", (1, 0, 0, 1)), self._material("blue", (0, 0, 1, 1)))
+        self.assertEqual(imported_colors([grey, colored]), "COLOR")
+        textured = self._object_with(self._material("label", image=True))
+        self.assertEqual(imported_colors([grey, textured]), "TEXTURE")
+
+    def test_show_textures_operator_is_registered(self):
+        self.assertTrue(hasattr(bpy.ops.import_mesh, "threemf_show_textures"))
+
+
 if __name__ == "__main__":
     unittest.main()

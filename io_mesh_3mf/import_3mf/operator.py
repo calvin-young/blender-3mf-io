@@ -666,6 +666,7 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
         # Show paint popup if needed.
         self._show_paint_popup(ctx)
+        self._hint_hidden_colors(context, ctx)
 
         if self._progress_window is not None:
             self._progress_window.show_done(len(PHASES["import"]) - 1, "Done")
@@ -1113,6 +1114,24 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
                             }
                             bpy.ops.view3d.view_selected(override)
 
+    def _hint_hidden_colors(self, context: bpy.types.Context, ctx: ImportContext) -> None:
+        """Say so when the parts carry textures or colors that the viewport isn't showing.
+
+        Only a report and an offer: the viewport changes only if the user clicks Show Textures.
+        """
+        kind = imported_colors(ctx.imported_objects)
+        if kind is None or not viewports_hiding(context, kind):
+            return
+        what = "textures" if kind == "TEXTURE" else "colors"
+        self.safe_report({"INFO"}, f"The imported parts have {what}, which the viewport's Solid shading hides")
+        if bpy.app.background or getattr(context, "window_manager", None) is None:
+            return
+
+        def draw(menu, _context):
+            menu.layout.label(text=f"The viewport's Solid shading hides these parts' {what}.")
+            menu.layout.operator(THREEMF_OT_show_textures.bl_idname, icon="TEXTURE")
+        context.window_manager.popup_menu(draw, title="3MF Import", icon="INFO")
+
     @staticmethod
     def _show_paint_popup(ctx: ImportContext) -> None:
         """Show the MMU paint popup if any objects had paint data."""
@@ -1138,3 +1157,48 @@ def _find_layer_collection(layer_collection, collection):
         if found is not None:
             return found
     return None
+
+
+def imported_colors(objects) -> Optional[str]:
+    """"TEXTURE" if any of *objects* has an image texture, "COLOR" if they have colors, else None."""
+    colors = set()
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        if obj.data.color_attributes:
+            return "TEXTURE"  # Solid shading shows color attributes only in its Attribute or Texture modes.
+        for material in obj.data.materials:
+            if material is None:
+                continue
+            if material.use_nodes and material.node_tree and any(
+                    node.type == "TEX_IMAGE" and node.image for node in material.node_tree.nodes):
+                return "TEXTURE"
+            colors.add(tuple(round(c, 3) for c in material.diffuse_color))
+    return "COLOR" if len(colors) > 1 else None
+
+
+def viewports_hiding(context: bpy.types.Context, kind: str) -> bool:
+    """Whether a 3D viewport in Solid shading hides the *kind* of color the parts have."""
+    showing = {"TEXTURE"} if kind == "TEXTURE" else {"TEXTURE", "MATERIAL"}
+    screen = getattr(context, "screen", None)
+    for area in screen.areas if screen else []:
+        if area.type != "VIEW_3D":
+            continue
+        shading = area.spaces.active.shading
+        if shading.type == "SOLID" and shading.color_type not in showing:
+            return True
+    return False
+
+
+class THREEMF_OT_show_textures(bpy.types.Operator):
+    """Show textures and colors in the Solid shading of the 3D viewports"""
+    bl_idname = "import_mesh.threemf_show_textures"
+    bl_label = "Show Textures"
+    bl_options = {"REGISTER"}  # A display setting, not part of the file's undo history.
+
+    def execute(self, context):
+        for area in context.screen.areas if context.screen else []:
+            if area.type == "VIEW_3D" and area.spaces.active.shading.type == "SOLID":
+                area.spaces.active.shading.color_type = "TEXTURE"
+                area.tag_redraw()
+        return {"FINISHED"}
