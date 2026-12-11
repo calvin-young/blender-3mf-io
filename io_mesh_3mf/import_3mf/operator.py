@@ -46,7 +46,7 @@ from ..common.annotations import Annotations
 from ..common.size import draw_size, format_length, size_problem
 from ..common.units import blender_unit_to_metre_scale, export_unit_scale, scale_one_is_millimetres, threemf_to_metre
 from .linking import link_identical_meshes
-from .preview import build_size
+from .preview import build_size, size_pending
 from .context import ImportContext, ImportOptions
 from . import archive as archive_mod
 from . import geometry as geometry_mod
@@ -976,8 +976,13 @@ class Import3MF(bpy.types.Operator, bpy_extras.io_utils.ImportHelper):
 
     def _draw_size(self, layout, context: bpy.types.Context) -> None:
         """The size of the selected file's build, and the scale its objects will get in this scene."""
-        found = build_size(self.filepath) if self.filepath.lower().endswith(".3mf") else None
+        if not self.filepath.lower().endswith(".3mf"):
+            return
+        found = build_size(self.filepath)
         if found is None:
+            if size_pending(self.filepath):
+                layout.label(text="Size in file: reading...", icon="TIME")
+                _redraw_when_read(self.filepath)
             return
         size, unit = found
         draw_size(layout, "Size in file", size, "the file's unit is wrong")
@@ -1138,3 +1143,23 @@ def _find_layer_collection(layer_collection, collection):
         if found is not None:
             return found
     return None
+
+
+_waiting_for_size = set()
+
+
+def _redraw_when_read(path: str) -> None:
+    """Redraw the windows once a size being read in the background is known."""
+    if path in _waiting_for_size:
+        return
+    _waiting_for_size.add(path)
+
+    def check():
+        if size_pending(path):
+            return 0.25
+        _waiting_for_size.discard(path)
+        for window in bpy.context.window_manager.windows:
+            for area in window.screen.areas:
+                area.tag_redraw()
+        return None
+    bpy.app.timers.register(check, first_interval=0.25)

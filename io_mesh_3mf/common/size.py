@@ -29,21 +29,22 @@ LARGEST_PLAUSIBLE_MM = 1000.0
 
 
 def format_length(mm: float) -> str:
-    """A length in millimetres as a short, rounded string in a fitting unit: 850 µm, 12.5 mm, 34.2 cm, 2.55 m."""
+    """A length in millimetres as a short, rounded string: 12.5 mm, 332.4 mm, 2546 mm (µm or m only far from that).
+
+    Print work counts in millimetres (1 Blender unit = 1 mm), so every printable size stays in mm.
+    """
     size = abs(mm)
     if size == 0:
         return "0 mm"
-    if size < 1:
-        value, unit = mm * 1000, "µm"
-    elif size < 100:
-        value, unit = mm, "mm"
-    elif size < 1000:
-        value, unit = mm / 10, "cm"
+    if size < 0.01:
+        value, unit, digits = mm * 1000, "µm", 3
+    elif size < 10000:
+        value, unit, digits = mm, "mm", 4
     elif size < 1e6:
-        value, unit = mm / 1000, "m"
+        value, unit, digits = mm / 1000, "m", 3
     else:
-        value, unit = mm / 1e6, "km"
-    text = f"{value:.3g}"
+        value, unit, digits = mm / 1e6, "km", 3
+    text = f"{value:.{digits}g}"
     if "e" in text:  # Beyond the range of its unit (over 999 km): plain digits anyway.
         text = f"{value:.0f}"
     return f"{text} {unit}"

@@ -757,7 +757,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             sub.prop(self, "include_disabled")
             col.prop(self, "use_mesh_modifiers")
             if settings.get("use_orca_format") == "STANDARD":
-                col.prop(self, "layered_textures")
+                col.label(text="Layered Textures:")  # Label above: label and choice don't fit side by side.
+                col.prop(self, "layered_textures", text="")
             col.prop(self, "global_scale")
             self._draw_size(layout, context)
             self._draw_archive(layout)
@@ -794,8 +795,8 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
                 tip.label(text="Spec-compliant export with proper components.", icon="INFO")
                 tip.label(text="Materials exported as basematerials/textures.")
             if self.use_orca_format != "PAINT":
-                body.use_property_split = True
-                body.prop(self, "layered_textures")
+                body.label(text="Layered Textures:")  # Label above: label and choice don't fit side by side.
+                body.prop(self, "layered_textures", text="")
 
         # --- Geometry ---
         header, body = layout.panel("EXPORT_3MF_geometry", default_closed=False)

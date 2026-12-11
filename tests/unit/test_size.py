@@ -8,13 +8,15 @@ from io_mesh_3mf.common.size import format_length, size_problem
 
 
 class TestFormatLength(unittest.TestCase):
-    """Lengths are rounded to three figures in a fitting unit, never in scientific notation."""
+    """Print sizes stay in millimetres; never in scientific notation."""
 
     def test_units(self):
-        self.assertEqual(format_length(0.85), "850 µm")
+        self.assertEqual(format_length(0.85), "0.85 mm")
+        self.assertEqual(format_length(0.005), "5 µm")
         self.assertEqual(format_length(12.5), "12.5 mm")
-        self.assertEqual(format_length(342.123), "34.2 cm")
-        self.assertEqual(format_length(2546.0), "2.55 m")
+        self.assertEqual(format_length(342.123), "342.1 mm")
+        self.assertEqual(format_length(2546.0), "2546 mm")
+        self.assertEqual(format_length(25460.0), "25.5 m")
         self.assertEqual(format_length(254600.0), "255 m")
         self.assertEqual(format_length(2.5e6), "2.5 km")
         self.assertEqual(format_length(0), "0 mm")
