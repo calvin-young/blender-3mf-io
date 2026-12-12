@@ -15,6 +15,13 @@ Fork-only notes (branch `test-all-prs`), not part of any upstream PR. Issues are
 - **Group Components** (import, fork.22): each part made of components gets its own collection, on by default, like Netfabb's "Use Components as Groups".
 - **Import into a collection** (fork.22): active, new (named after the file) or existing collection.
 
+## Export As starts at A Print File for several parts (assumption, to confirm with Calvin)
+
+2026-12-12: exporting a packed build with the default Export As (A Part File, Center on) merged every part into one
+and moved the whole build about 190 mm. The dialog now starts at A Print File when the export has more than one
+top-level part, and keeps a choice made in the dialog for the rest of the session. The orchestrator's proposal,
+not yet confirmed by Calvin; scenes are not checked for Bucket Builder buckets, since the part count covers them.
+
 ## Planned, not built
 
 - **Test matrix and importer comparison table**: which 3MF features (one or many meshes, instances via build items or components, vertex colours vs UV textures vs layered or shared textures) each program reads and writes, and where this add-on stands. Proposals only.

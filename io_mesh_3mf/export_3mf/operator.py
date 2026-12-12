@@ -369,6 +369,23 @@ def _discard_archive(archive, filepath: str) -> None:
         debug(f"Removing the unfinished archive failed: {e}")
 
 
+# Export As for the rest of the session, once the user picked one in the dialog; and what the dialog proposed.
+_chosen_export_as = None
+_proposed_export_as = None
+
+
+def default_export_as(preferred: str, part_count: int) -> str:
+    """What Export As starts at: the user's choice this session, else Print File for several parts.
+
+    A part file would merge several parts, such as a packed build, into one and center it.
+    """
+    if _chosen_export_as is not None:
+        return _chosen_export_as
+    if preferred == "PART_FILE" and part_count > 1:
+        return "PRINT_FILE"
+    return preferred
+
+
 # Settings that "Export As" chooses for a part file and each kind of print file.
 # Custom leaves every option to the user.
 EXPORT_AS_SETTINGS = {
@@ -723,6 +740,10 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
             ):
                 if not self.properties.is_property_set(name):
                     setattr(self, name, getattr(prefs.preferences, default))
+        global _proposed_export_as
+        if not self.properties.is_property_set("export_as"):
+            self.export_as = default_export_as(self.export_as, len(self._parts(context)))
+        _proposed_export_as = self.export_as
         if not self.filepath:
             # Name the file after the part when exporting a single part
             # (Blender's default is the .blend file's name).
@@ -961,6 +982,13 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
         return [(obj, prefix + _safe_filename(obj.name) + self.filename_ext)
                 for obj in objects]
 
+    def _remember_export_as(self) -> None:
+        """Keep Export As for the session when the user changed what the dialog proposed."""
+        global _chosen_export_as, _proposed_export_as
+        if _proposed_export_as is not None and self.export_as != _proposed_export_as:
+            _chosen_export_as = self.export_as
+        _proposed_export_as = None
+
     def _export_as_settings(self):
         """The options Export As sets, or None for Custom."""
         if self.export_as == "PART_FILE":
@@ -987,6 +1015,7 @@ class Export3MF(bpy.types.Operator, bpy_extras.io_utils.ExportHelper):
         :param context: The Blender context.
         :return: A set of status flags to indicate whether the write succeeded or not.
         """
+        self._remember_export_as()
         settings = self._export_as_settings()
         if settings:
             for name, value in settings.items():

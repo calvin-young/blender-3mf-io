@@ -54,6 +54,21 @@ class TestExportAs(Blender3mfTestCase):
         self.assertAlmostEqual(low[0], 49, places=3)  # Where the cubes are in the scene.
         self.assertAlmostEqual(low[2], 9, places=3)
 
+    def test_dialog_starts_at_print_file_for_several_parts(self):
+        from io_mesh_3mf.export_3mf import operator as module
+        module._chosen_export_as = None
+        self.assertEqual(module.default_export_as("PART_FILE", 1), "PART_FILE")
+        self.assertEqual(module.default_export_as("PART_FILE", 12), "PRINT_FILE")
+        self.assertEqual(module.default_export_as("CUSTOM", 12), "CUSTOM")
+        # A choice the user made in the dialog holds for the rest of the session.
+        module._proposed_export_as = "PRINT_FILE"
+        op = type("Op", (), {"export_as": "PART_FILE"})()
+        module.Export3MF._remember_export_as(op)
+        try:
+            self.assertEqual(module.default_export_as("PART_FILE", 12), "PART_FILE")
+        finally:
+            module._chosen_export_as = None
+
     def test_powder_bed_keeps_parts_in_place(self):
         self.add_cubes()
         root = self.export(export_as="PRINT_FILE", printer_type="PBF")

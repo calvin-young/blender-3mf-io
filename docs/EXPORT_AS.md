@@ -19,6 +19,9 @@ In both, linked duplicates (Alt+D) are written once and placed several times, un
 A print file for **Orca / Bambu** or **Prusa / SuperSlicer** is a slicer project instead: parts centered on that
 slicer's bed, colors as filaments, and the slicer's own settings files.
 
+The dialog starts at **A Print File** when the export has more than one part (a packed build, say), since a part
+file would merge and center them; with one part it starts at your default. A choice you make holds for the session.
+
 **Custom** shows every option, including **Layout** (One Part in One File, Separate Parts in One File, One File per
 Part), which is what Export As sets for you. Other programs don't all read components alike: see
 [how readers count parts](TESTING_AND_BENCHMARKS.md#how-readers-count-parts).
