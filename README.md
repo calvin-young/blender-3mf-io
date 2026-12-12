@@ -12,10 +12,12 @@ It covers far more than raw mesh export. The add-on handles geometry, materials,
 
 ## Status
 
-- **Version 2.0.0**
+- **Version 2.7.7-fork.25** (fork builds are GitHub pre-releases; `2.0.0+` adds the public Python API)
 - Compatible with **Blender 4.2+**
 - Primary development target: **Blender 5.0**
 - Actively maintained
+
+Fork roadmap and decisions: [docs/DECISIONS.md](docs/DECISIONS.md) (issues are off on the fork); slicer-compatibility plans: [ROADMAP.md](ROADMAP.md).
 
 For Blender versions **2.80–3.6**, see the [original releases](https://github.com/Ghostkeeper/Blender3mfFormat/releases/latest).
 
