@@ -10,9 +10,12 @@ Fork-only notes (branch `test-all-prs`), not part of any upstream PR. Issues are
 - **Upstream merges:** the fork follows upstream tags (2.7.8 merged); PR branches are cut from upstream master, and `test-all-prs` is their merge plus fork-only changes.
 - **Test data:** real files stay private; docs name them by corpus ID only ([TESTING_AND_BENCHMARKS.md](TESTING_AND_BENCHMARKS.md)).
 
+## Built in the fork
+
+- **Group Components** (import, fork.22): each part made of components gets its own collection, on by default, like Netfabb's "Use Components as Groups".
+- **Import into a collection** (fork.22): active, new (named after the file) or existing collection.
+
 ## Planned, not built
 
-- **Group Components** (import): each component group in its own collection, on by default, like some slicers' "use components as groups".
-- **Import into a collection**: put everything imported into a new or chosen collection.
 - **Test matrix and importer comparison table**: which 3MF features (one or many meshes, instances via build items or components, vertex colours vs UV textures vs layered or shared textures) each program reads and writes, and where this add-on stands. Proposals only.
 - **FullSpectrum blended filaments** and other slicer items: see [ROADMAP.md](../ROADMAP.md) (upstream's file; its status column is the source).
